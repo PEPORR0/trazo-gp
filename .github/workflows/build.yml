@@ -1,0 +1,86 @@
+name: Compilar APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Localizar el proyecto
+        id: proj
+        run: |
+          if [ -f settings.gradle ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            ZIP="$(find . -maxdepth 2 -iname '*.zip' -not -path './.git/*' | head -n 1)"
+            if [ -z "$ZIP" ]; then
+              echo "::error::No encuentro el proyecto. Sube el archivo ZIP al repositorio."
+              exit 1
+            fi
+            echo "Descomprimiendo $ZIP"
+            mkdir -p _proyecto
+            unzip -q -o "$ZIP" -d _proyecto
+            F="$(find _proyecto -name settings.gradle | head -n 1)"
+            if [ -z "$F" ]; then
+              echo "::error::El ZIP no contiene settings.gradle"
+              exit 1
+            fi
+            echo "dir=$(dirname "$F")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar el SDK de Android
+        run: |
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          "$SM" "platforms;android-35" "build-tools;35.0.0" || true
+
+      - name: Compilar (directo, sin Gradle)
+        id: directo
+        continue-on-error: true
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: bash tools/build_apk.sh
+
+      - name: Instalar Gradle (plan B)
+        if: steps.directo.outcome == 'failure'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Compilar (plan B con Gradle)
+        if: steps.directo.outcome == 'failure'
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          gradle --no-daemon --stacktrace assembleRelease
+          mkdir -p build/out
+          cp app/build/outputs/apk/release/*.apk build/out/TrazoGP.apk
+
+      - name: Guardar el APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrazoGP-apk
+          path: ${{ steps.proj.outputs.dir }}/build/out/TrazoGP.apk
+          if-no-files-found: error
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Trazo GP 1.0.${{ github.run_number }}
+          body: Descarga TrazoGP.apk en la lista de Assets e instalalo en el movil.
+          files: ${{ steps.proj.outputs.dir }}/build/out/TrazoGP.apk
+          fail_on_unmatched_files: true

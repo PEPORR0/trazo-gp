@@ -1,0 +1,533 @@
+package com.trazogp;
+
+import android.graphics.Canvas;
+
+import java.util.Random;
+
+/** Estado y logica del juego. No depende de vistas de Android: dibuja sobre un Canvas y recibe eventos simples. */
+final class Game {
+    // ---- estados
+    static final int S_MENU = 0, S_TRACKS = 1, S_DRAW = 2, S_COUNT = 3, S_RACE = 4, S_RESULT = 5, S_GARAGE = 6,
+        S_SETTINGS = 7, S_HELP = 8, S_MP_SETUP = 9, S_CURTAIN = 10, S_MP_RESULT = 11;
+
+    // ---- botones
+    static final int B_BACK = 1, B_PLAY = 2, B_LOCAL = 3, B_GARAGE = 4, B_SETTINGS = 5, B_HELP = 6,
+        B_CLEAR = 20, B_GO = 21, B_PAUSE = 22, B_RESUME = 23, B_QUIT = 24, B_SKIP = 25,
+        B_NEXT = 30, B_AGAIN = 31, B_REDRAW = 32, B_MENU = 33,
+        B_CAR_PREV = 40, B_CAR_NEXT = 41, B_BUY = 42, B_UP0 = 43,
+        B_SND = 50, B_VIB = 51, B_AUTO = 52, B_RESET = 53, B_RESET_YES = 54, B_RESET_NO = 55,
+        B_PLAYERS = 60, B_LAPS = 64, B_TR_PREV = 70, B_TR_NEXT = 71, B_START = 72,
+        B_READY = 80, B_REMATCH = 81, B_OTHER = 82, B_TRACK = 100;
+
+    // ---- teclas (las traduce GameView)
+    static final int K_ENTER = 1, K_SPACE = 2, K_DEL = 3, K_T = 5, K_C = 6, K_G = 7,
+        K_Q = 10, K_P = 11, K_Z = 12, K_M = 13, K_1 = 21, K_2 = 22, K_3 = 23, K_4 = 24;
+
+    // ---- sonidos
+    static final int SFX_CLICK = 0, SFX_BEEP = 1, SFX_GO = 2, SFX_NITRO = 3, SFX_FINISH = 4, SFX_ERROR = 5, SFX_COIN = 6;
+
+    /** Servicios de la plataforma. */
+    interface Host {
+        void save();
+        void sfx(int id);
+        void engine(float level);
+        void haptic(int kind);
+        void quit();
+    }
+
+    final Host host;
+    final Progress prog;
+    final Painter P = new Painter();
+    final Ui ui = new Ui();
+    final Fx fx = new Fx();
+    final Scene scene = new Scene(this);
+    final Hud hud = new Hud(this);
+    final Widgets wid = new Widgets(this);
+    final MenuScreens menus = new MenuScreens(this, wid, hud);
+    final RaceScreens races = new RaceScreens(this, wid, hud);
+    final Input input = new Input(this);
+    final Match match = new Match();
+
+    // ---- pantalla
+    int W = 720, H = 720;
+    float sl, st, sr, sb;           // margenes seguros en pixeles
+    float u = 1f;                   // pixeles por unidad de diseno
+    float SW = 720f, SH = 720f;     // area segura en unidades de diseno
+
+    float clock, hintT;
+    int state = S_MENU;
+    boolean mp;
+    boolean paused;
+
+    // ---- partida
+    int trackIdx;
+    Track track;
+    Drawing drawing;
+    Line line;
+    boolean stroking;
+    String msg;
+    float msgT;
+    Race race;
+    float countT, endT, resT;
+    int resPos, resCoins, resNewStars;
+    float resTime;
+    boolean resRecord;
+    int garageCar;
+    boolean confirmReset;
+    int helpFrom = S_MENU;
+    private final boolean[] prevActive = new boolean[4];
+    private float engineLevel;
+    private long seedCounter = System.nanoTime();
+
+    // ---- fondo animado del menu
+    Race demoRace;
+    Track demoTrack;
+    private int demoIdx = -1;
+
+    Game(Host host, Progress prog) {
+        this.host = host;
+        this.prog = prog;
+        garageCar = prog.selected;
+        match.trackIdx = 0;
+    }
+
+    void resize(int w, int h, int il, int it, int ir, int ib) {
+        W = Math.max(1, w);
+        H = Math.max(1, h);
+        sl = il; st = it; sr = ir; sb = ib;
+        float aw = Math.max(1f, W - il - ir), ah = Math.max(1f, H - it - ib);
+        u = Math.min(aw, ah) / 720f;
+        SW = aw / u;
+        SH = ah / u;
+        scene.invalidate();
+    }
+
+    float dx(float px) { return (px - sl) / u; }
+    float dy(float py) { return (py - st) / u; }
+
+    // ------------------------------------------------------------------ utilidades
+
+    String fmtTime(float t) {
+        if (t < 0f) t = 0f;
+        int tt = (int) (t * 10f);
+        int m = tt / 600, s = (tt / 10) % 60, d = tt % 10;
+        return m + ":" + (s < 10 ? "0" : "") + s + "." + d;
+    }
+
+    String fmtLap(float t) {
+        int v = Math.round(t * 100f);
+        int f = v % 100;
+        return (v / 100) + "." + (f < 10 ? "0" : "") + f + " s";
+    }
+
+    void toast(String s) {
+        msg = s;
+        msgT = 2.6f;
+    }
+
+    boolean hasNext() {
+        return trackIdx + 1 < Tracks.COUNT && prog.unlocked(trackIdx + 1);
+    }
+
+    private long nextSeed() {
+        seedCounter = seedCounter * 6364136223846793005L + 1442695040888963407L;
+        return seedCounter >>> 8;
+    }
+
+    // ------------------------------------------------------------------ flujo
+
+    void goMenu() {
+        state = S_MENU;
+        mp = false;
+        paused = false;
+        line = null;
+        drawing = null;
+        race = null;
+        confirmReset = false;
+        input.clearRace();
+        host.engine(0f);
+    }
+
+    void goTracks() {
+        state = S_TRACKS;
+        mp = false;
+        paused = false;
+        race = null;
+        input.clearRace();
+    }
+
+    void goMpSetup(boolean reset) {
+        if (reset) match.resetScores();
+        state = S_MP_SETUP;
+        mp = true;
+        paused = false;
+        race = null;
+        input.clearRace();
+    }
+
+    void startDraw(int idx) {
+        trackIdx = Math.max(0, Math.min(Tracks.COUNT - 1, idx));
+        track = Tracks.get(trackIdx);
+        Ai.optimize(track);
+        mp = false;
+        drawing = new Drawing(track, Race.PLAYER);
+        line = null;
+        stroking = false;
+        msg = null;
+        msgT = 0f;
+        paused = false;
+        scene.layout(track, Scene.L_DRAW);
+        state = S_DRAW;
+    }
+
+    void startMatch() {
+        mp = true;
+        track = Tracks.get(match.trackIdx);
+        match.newRace();
+        scene.layout(track, Scene.L_DRAW);
+        line = null;
+        drawing = null;
+        state = S_CURTAIN;
+    }
+
+    /** El jugador de turno pasa de la cortina a dibujar. */
+    void beginMpTurn() {
+        int p = match.current;
+        drawing = new Drawing(track, match.slotOf(p));
+        line = null;
+        stroking = false;
+        msg = null;
+        msgT = 0f;
+        state = S_DRAW;
+    }
+
+    void confirmMpLinePublic() {
+        match.lines[match.current] = line;
+        line = null;
+        drawing = null;
+        if (match.current + 1 < match.players) {
+            match.current++;
+            state = S_CURTAIN;
+        } else {
+            startCountdown();
+        }
+    }
+
+    void startCountdown() {
+        int layout = mp ? (match.players <= 2 ? Scene.L_RACE2 : Scene.L_RACE4) : Scene.L_RACE1;
+        scene.layout(track, layout);
+        if (mp) {
+            int n = match.players;
+            Line[] ls = new Line[n];
+            int[] slots = new int[n];
+            String[] names = new String[n];
+            int[] cols = new int[n];
+            for (int p = 0; p < n; p++) {
+                ls[p] = match.lines[p];
+                slots[p] = match.slotOf(p);
+                names[p] = match.name(p);
+                cols[p] = Match.COLORS[p];
+            }
+            race = Race.versus(track, ls, slots, names, cols, match.laps());
+        } else {
+            race = Race.campaign(track, line, Car.COLORS[prog.selected], prog.assist, nextSeed());
+        }
+        scene.clearEffects();
+        input.clearRace();
+        for (int i = 0; i < 4; i++) prevActive[i] = false;
+        countT = 0f;
+        hintT = 0f;
+        endT = 0f;
+        paused = false;
+        state = S_COUNT;
+        host.sfx(SFX_BEEP);
+    }
+
+    void finishRace() {
+        race.finishAll();
+        paused = false;
+        input.clearRace();
+        if (mp) {
+            match.record(race);
+            state = S_MP_RESULT;
+        } else {
+            Race.Racer p = race.racers[Race.PLAYER];
+            resPos = race.positionOf(Race.PLAYER);
+            resTime = p.finish;
+            float oldBest = prog.best[trackIdx];
+            int oldStars = prog.stars[trackIdx];
+            resRecord = resPos <= 3 && oldBest > 0f && resTime < oldBest;
+            resCoins = prog.record(trackIdx, resPos, resTime);
+            resNewStars = Math.max(0, Progress.starsFor(resPos) - oldStars);
+            state = S_RESULT;
+        }
+        resT = 0f;
+        host.sfx(SFX_FINISH);
+        host.save();
+    }
+
+    // ------------------------------------------------------------------ dibujo a mano
+
+    void strokeDown(float px, float py) {
+        if (drawing == null || state != S_DRAW || drawing.complete) return;
+        float wx = scene.worldX(px, py), wy = scene.worldY(px, py);
+        float rad = 80f * u / scene.scale();
+        if (!drawing.nearEnd(wx, wy, rad)) return;
+        stroking = true;
+        line = null;
+        lastWX = drawing.endX();
+        lastWY = drawing.endY();
+        strokeTo(wx, wy);
+    }
+
+    private float lastWX, lastWY;
+
+    void strokeMove(float px, float py) {
+        if (!stroking || drawing == null) return;
+        strokeTo(scene.worldX(px, py), scene.worldY(px, py));
+    }
+
+    private void strokeTo(float wx, float wy) {
+        float dxw = wx - lastWX, dyw = wy - lastWY;
+        float dist = (float) Math.sqrt(dxw * dxw + dyw * dyw);
+        int steps = Math.max(1, (int) Math.ceil(dist / 9f));
+        for (int i = 1; i <= steps; i++) {
+            float f = i / (float) steps;
+            drawing.add(lastWX + dxw * f, lastWY + dyw * f);
+            if (drawing.complete) break;
+        }
+        lastWX = wx;
+        lastWY = wy;
+        if (drawing.tooLong) {
+            toast("Trazo demasiado largo. Pulsa BORRAR y prueba otra vez");
+            host.sfx(SFX_ERROR);
+            stroking = false;
+        } else if (drawing.n > 12 && drawing.prog < -90f) {
+            toast("Sentido contrario: sigue la dirección de tu coche");
+            host.sfx(SFX_ERROR);
+            drawing.reset();
+            stroking = false;
+        } else if (drawing.complete) {
+            strokeEnd();
+        }
+    }
+
+    void strokeEnd() {
+        if (!stroking) return;
+        stroking = false;
+        if (drawing == null || drawing.n < 8) return;
+        if (drawing.complete || drawing.closable()) buildLine();
+    }
+
+    private void buildLine() {
+        float[][] raw = drawing.closedRaw();
+        Car.Stats cs = mp ? Car.effective(0, 0, 0, 0) : prog.stats();
+        Line l = Line.build(track, raw[0], raw[1], raw[0].length, cs);
+        if (l == null || !l.valid) {
+            toast("Trazo no válido: da una vuelta por el asfalto");
+            host.sfx(SFX_ERROR);
+            drawing.reset();
+            line = null;
+        } else {
+            line = l;
+            host.sfx(SFX_CLICK);
+            host.haptic(0);
+        }
+    }
+
+    void clearStroke() {
+        if (drawing != null) drawing.reset();
+        line = null;
+        stroking = false;
+    }
+
+    // ------------------------------------------------------------------ actualizacion
+
+    void update(float dt) {
+        if (dt > 0.1f) dt = 0.1f;
+        if (dt < 0f) dt = 0f;
+        clock += dt;
+        if (msgT > 0f) msgT -= dt;
+        switch (state) {
+            case S_MENU: case S_TRACKS: case S_GARAGE: case S_SETTINGS: case S_HELP: case S_MP_SETUP:
+                updateDemo(dt);
+                break;
+            case S_COUNT:
+                updateCount(dt);
+                break;
+            case S_RACE:
+                updateRace(dt);
+                break;
+            case S_RESULT: case S_MP_RESULT:
+                resT += dt;
+                if (race != null) {
+                    race.advance(dt);
+                    scene.effects(race);
+                }
+                break;
+            default:
+                break;
+        }
+        fx.update(dt);
+        updateEngine(dt);
+    }
+
+    private void updateDemo(float dt) {
+        if (demoRace == null) {
+            if (clock > 0.12f) buildDemo();
+            return;
+        }
+        demoRace.advance(dt);
+        scene.effects(demoRace);
+        if (demoRace.time > 110f) buildDemo();
+    }
+
+    private void buildDemo() {
+        int idx = demoIdx;
+        if (demoRace == null || idx < 0) idx = (int) (nextSeed() % Tracks.COUNT);
+        else idx = (idx + 1 + (int) (nextSeed() % 3)) % Tracks.COUNT;
+        demoIdx = idx;
+        demoTrack = Tracks.get(idx);
+        demoRace = Race.demo(demoTrack, nextSeed());
+        scene.clearEffects();
+    }
+
+    private void updateCount(float dt) {
+        if (paused) return;
+        float prev = countT;
+        countT += dt;
+        for (int k = 1; k <= 3; k++) {
+            if (prev < k && countT >= k) host.sfx(k < 3 ? SFX_BEEP : SFX_GO);
+        }
+        if (countT >= 3f) {
+            state = S_RACE;
+            hintT = 0f;
+        }
+    }
+
+    private void updateRace(float dt) {
+        if (paused || race == null) return;
+        hintT += dt;
+        countT += dt;
+        input.applyTo(race);
+        float adv = dt;
+        if (race.humansFinished()) {
+            endT += dt;
+            adv = dt * 2.4f;
+        }
+        race.advance(adv);
+        scene.effects(race);
+        for (int i = 0; i < race.racers.length && i < 4; i++) {
+            Race.Racer k = race.racers[i];
+            if (k.human) {
+                if (k.active && !prevActive[i]) {
+                    host.sfx(SFX_NITRO);
+                    host.haptic(1);
+                }
+                prevActive[i] = k.active;
+            }
+        }
+        if (race.humansFinished() && endT > 1.7f && (race.allFinished() || endT > 3.2f)) finishRace();
+        else if (race.time > 600f) finishRace();
+    }
+
+    private void updateEngine(float dt) {
+        float target = 0f;
+        if (state == S_RACE && !paused && race != null) {
+            float best = 0f;
+            for (Race.Racer k : race.racers) {
+                if (k.human && k.finish < 0f) best = Math.max(best, k.st.speed / Math.max(1f, k.line.car.vmax * 1.3f));
+            }
+            target = Math.min(1f, best);
+        }
+        engineLevel += (target - engineLevel) * Math.min(1f, dt * 6f);
+        host.engine(engineLevel < 0.02f ? 0f : engineLevel);
+    }
+
+    // ------------------------------------------------------------------ dibujo
+
+    private void backdrop(Canvas c, int dim) {
+        if (demoRace != null && demoTrack != null) {
+            scene.layout(demoTrack, Scene.L_FULL);
+            scene.drawTrack(c);
+            scene.drawCars(c, demoRace, false, clock, null);
+            c.drawColor(dim);
+        } else {
+            c.drawColor(0xFF111A2B);
+        }
+    }
+
+    private void uiSpace(Canvas c) {
+        c.translate(sl, st);
+        c.scale(u, u);
+    }
+
+    void draw(Canvas c) {
+        c.drawColor(0xFF0B1220);
+        ui.begin();
+        switch (state) {
+            case S_MENU:
+                backdrop(c, 0xA80A0F1A);
+                c.save(); uiSpace(c); menus.menu(c); c.restore();
+                break;
+            case S_TRACKS:
+                backdrop(c, 0xE00A0F1A);
+                c.save(); uiSpace(c); menus.tracks(c); c.restore();
+                break;
+            case S_GARAGE:
+                backdrop(c, 0xE60A0F1A);
+                c.save(); uiSpace(c); menus.garage(c); c.restore();
+                break;
+            case S_SETTINGS:
+                backdrop(c, 0xE60A0F1A);
+                c.save(); uiSpace(c); menus.settings(c); c.restore();
+                break;
+            case S_HELP:
+                backdrop(c, 0xE60A0F1A);
+                c.save(); uiSpace(c); menus.help(c); c.restore();
+                break;
+            case S_MP_SETUP:
+                backdrop(c, 0xE60A0F1A);
+                c.save(); uiSpace(c); races.mpSetup(c); c.restore();
+                break;
+            case S_CURTAIN:
+                c.save(); uiSpace(c); races.curtain(c); c.restore();
+                break;
+            case S_DRAW:
+                drawDrawState(c);
+                break;
+            case S_COUNT: case S_RACE:
+                drawRaceScene(c);
+                c.save(); uiSpace(c);
+                if (mp) hud.raceMP(c, race, match); else hud.race1(c, race);
+                if (state == S_COUNT || countT < 3.8f) hud.countdown(c, countT);
+                if (paused) races.pause(c);
+                c.restore();
+                break;
+            case S_RESULT: case S_MP_RESULT:
+                drawRaceScene(c);
+                c.save(); uiSpace(c);
+                if (state == S_RESULT) races.result(c); else races.mpResult(c);
+                c.restore();
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void drawRaceScene(Canvas c) {
+        scene.drawTrack(c);
+        scene.drawCars(c, race, !mp, clock, mp ? null : line);
+    }
+
+    private void drawDrawState(Canvas c) {
+        scene.drawTrack(c);
+        int slot = mp ? match.slotOf(match.current) : Race.PLAYER;
+        int col = mp ? Match.COLORS[match.current] : Car.COLORS[prog.selected];
+        scene.drawGrid(c, track, slot, col, !mp);
+        scene.drawPen(c, drawing, line, col);
+        c.save(); uiSpace(c);
+        hud.drawUi(c);
+        c.restore();
+    }
+}
