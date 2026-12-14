@@ -8,7 +8,7 @@ import java.util.Random;
 final class Game {
     // ---- estados
     static final int S_MENU = 0, S_TRACKS = 1, S_DRAW = 2, S_COUNT = 3, S_RACE = 4, S_RESULT = 5, S_GARAGE = 6,
-        S_SETTINGS = 7, S_HELP = 8, S_MP_SETUP = 9, S_CURTAIN = 10, S_MP_RESULT = 11;
+        S_SETTINGS = 7, S_HELP = 8, S_MP_SETUP = 9, S_CURTAIN = 10, S_MP_RESULT = 11, S_MP_CARS = 12, S_MP_PICK = 13, S_RULES = 14;
 
     // ---- botones
     static final int B_BACK = 1, B_PLAY = 2, B_LOCAL = 3, B_GARAGE = 4, B_SETTINGS = 5, B_HELP = 6,
@@ -17,7 +17,8 @@ final class Game {
         B_CAR_PREV = 40, B_CAR_NEXT = 41, B_BUY = 42, B_UP0 = 43,
         B_SND = 50, B_VIB = 51, B_AUTO = 52, B_RESET = 53, B_RESET_YES = 54, B_RESET_NO = 55,
         B_PLAYERS = 60, B_LAPS = 64, B_TR_PREV = 70, B_TR_NEXT = 71, B_START = 72,
-        B_READY = 80, B_REMATCH = 81, B_OTHER = 82, B_TRACK = 100;
+        B_READY = 80, B_REMATCH = 81, B_OTHER = 82, B_TRACK = 100,
+        B_RULE = 200, B_MPCAR = 240, B_PAGE = 250, B_PICK = 260, B_MPGO = 261, B_BAL = 262, B_RULES = 263, B_CAM = 264, B_NAME = 270;
 
     // ---- teclas (las traduce GameView)
     static final int K_ENTER = 1, K_SPACE = 2, K_DEL = 3, K_T = 5, K_C = 6, K_G = 7,
@@ -33,6 +34,7 @@ final class Game {
         void engine(float level);
         void haptic(int kind);
         void quit();
+        void askName(int player, String current);
     }
 
     final Host host;
@@ -75,6 +77,8 @@ final class Game {
     int garageCar;
     boolean confirmReset;
     int helpFrom = S_MENU;
+    int rulesFrom = S_SETTINGS;
+    int trackPage;
     private final boolean[] prevActive = new boolean[4];
     private float engineLevel;
     private long seedCounter = System.nanoTime();
@@ -89,6 +93,7 @@ final class Game {
         this.prog = prog;
         garageCar = prog.selected;
         match.trackIdx = 0;
+        match.custom = prog.names;
     }
 
     void resize(int w, int h, int il, int it, int ir, int ib) {
@@ -149,6 +154,8 @@ final class Game {
     }
 
     void goTracks() {
+        int rec = menus.recommended();
+        trackPage = rec < 0 ? MenuScreens.PAGES - 1 : rec / MenuScreens.PAGE_SIZE;
         state = S_TRACKS;
         mp = false;
         paused = false;
@@ -163,6 +170,30 @@ final class Game {
         paused = false;
         race = null;
         input.clearRace();
+    }
+
+    void goMpCars() {
+        state = S_MP_CARS;
+        mp = true;
+        paused = false;
+        race = null;
+        input.clearRace();
+    }
+
+    private Car.Stats wetIf(Car.Stats s) {
+        return Rules.on(prog.rules, Rules.RAIN) ? Rules.wet(s) : s;
+    }
+
+    /** Prestaciones del coche del jugador p en el modo local (equilibrado o completo). */
+    Car.Stats mpStats(int p) {
+        return wetIf(Car.local(prog.localCar[p], prog.balanced));
+    }
+
+    /** Nombre elegido por un jugador del modo local (lo llama la plataforma tras el cuadro de texto). */
+    void setName(int p, String s) {
+        if (p < 0 || p >= prog.names.length) return;
+        prog.names[p] = Progress.cleanName(s);
+        host.save();
     }
 
     void startDraw(int idx) {
@@ -230,7 +261,14 @@ final class Game {
             }
             race = Race.versus(track, ls, slots, names, cols, match.laps());
         } else {
+            Ai.rain = Rules.on(prog.rules, Rules.RAIN);
             race = Race.campaign(track, line, Car.COLORS[prog.selected], prog.assist, nextSeed());
+        }
+        race.rules = prog.rules;
+        if (mp) {
+            for (int p = 0; p < match.players; p++) race.racers[p].model = prog.localCar[p];
+        } else {
+            race.racers[Race.PLAYER].model = prog.selected;
         }
         scene.clearEffects();
         input.clearRace();
@@ -321,7 +359,7 @@ final class Game {
 
     private void buildLine() {
         float[][] raw = drawing.closedRaw();
-        Car.Stats cs = mp ? Car.effective(0, 0, 0, 0) : prog.stats();
+        Car.Stats cs = mp ? mpStats(match.current) : wetIf(prog.stats());
         Line l = Line.build(track, raw[0], raw[1], raw[0].length, cs);
         if (l == null || !l.valid) {
             toast("Trazo no válido: da una vuelta por el asfalto");
@@ -349,11 +387,13 @@ final class Game {
         clock += dt;
         if (msgT > 0f) msgT -= dt;
         switch (state) {
-            case S_MENU: case S_TRACKS: case S_GARAGE: case S_SETTINGS: case S_HELP: case S_MP_SETUP:
+            case S_MENU: case S_TRACKS: case S_GARAGE: case S_SETTINGS: case S_HELP: case S_MP_SETUP: case S_MP_CARS: case S_MP_PICK: case S_RULES:
                 updateDemo(dt);
+                scene.follow(demoRace, state == S_MENU ? Scene.F_DEMO : Scene.F_NONE, dt, 0.6f);
                 break;
             case S_COUNT:
                 updateCount(dt);
+                if (!paused) scene.follow(race, mp ? Scene.F_MULTI : Scene.F_CAMPAIGN, dt, 0.65f);
                 break;
             case S_RACE:
                 updateRace(dt);
@@ -363,6 +403,7 @@ final class Game {
                 if (race != null) {
                     race.advance(dt);
                     scene.effects(race);
+                    scene.follow(race, Scene.F_NONE, dt, 1.2f);
                 }
                 break;
             default:
@@ -388,6 +429,7 @@ final class Game {
         else idx = (idx + 1 + (int) (nextSeed() % 3)) % Tracks.COUNT;
         demoIdx = idx;
         demoTrack = Tracks.get(idx);
+        Ai.rain = false;
         demoRace = Race.demo(demoTrack, nextSeed());
         scene.clearEffects();
     }
@@ -400,6 +442,13 @@ final class Game {
             if (prev < k && countT >= k) host.sfx(k < 3 ? SFX_BEEP : SFX_GO);
         }
         if (countT >= 3f) {
+            if (race != null && Rules.on(race.rules, Rules.LAUNCH)) {      // salida en falso: turbo pulsado antes del verde
+                boolean bad = false;
+                for (int i = 0; i < (mp ? match.players : 1); i++) {
+                    if (input.held(i) && !race.racers[mp ? i : Race.PLAYER].auto) { race.falseStart(mp ? i : Race.PLAYER); bad = true; }
+                }
+                if (bad) host.sfx(SFX_ERROR);
+            }
             state = S_RACE;
             hintT = 0f;
         }
@@ -417,6 +466,7 @@ final class Game {
         }
         race.advance(adv);
         scene.effects(race);
+        scene.follow(race, mp ? Scene.F_MULTI : Scene.F_CAMPAIGN, dt, 1f);
         for (int i = 0; i < race.racers.length && i < 4; i++) {
             Race.Racer k = race.racers[i];
             if (k.human) {
@@ -451,6 +501,7 @@ final class Game {
             scene.layout(demoTrack, Scene.L_FULL);
             scene.drawTrack(c);
             scene.drawCars(c, demoRace, false, clock, null);
+            scene.vignette(c);
             c.drawColor(dim);
         } else {
             c.drawColor(0xFF111A2B);
@@ -490,6 +541,18 @@ final class Game {
                 backdrop(c, 0xE60A0F1A);
                 c.save(); uiSpace(c); races.mpSetup(c); c.restore();
                 break;
+            case S_MP_CARS:
+                backdrop(c, 0xE60A0F1A);
+                c.save(); uiSpace(c); races.mpCars(c); c.restore();
+                break;
+            case S_MP_PICK:
+                backdrop(c, 0xE00A0F1A);
+                c.save(); uiSpace(c); menus.pick(c); c.restore();
+                break;
+            case S_RULES:
+                backdrop(c, 0xE60A0F1A);
+                c.save(); uiSpace(c); menus.rules(c); c.restore();
+                break;
             case S_CURTAIN:
                 c.save(); uiSpace(c); races.curtain(c); c.restore();
                 break;
@@ -516,16 +579,23 @@ final class Game {
     }
 
     private void drawRaceScene(Canvas c) {
+        int ru = race != null ? race.rules : prog.rules;
         scene.drawTrack(c);
+        if (Rules.on(ru, Rules.PADS)) scene.drawItems(c, track, clock);
         scene.drawCars(c, race, !mp, clock, mp ? null : line);
+        if (Rules.on(ru, Rules.RAIN)) scene.drawRain(c, clock);
+        scene.vignette(c);
     }
 
     private void drawDrawState(Canvas c) {
         scene.drawTrack(c);
+        if (Rules.on(prog.rules, Rules.PADS)) scene.drawItems(c, track, clock);
         int slot = mp ? match.slotOf(match.current) : Race.PLAYER;
         int col = mp ? Match.COLORS[match.current] : Car.COLORS[prog.selected];
-        scene.drawGrid(c, track, slot, col, !mp);
+        scene.drawGrid(c, track, slot, col, mp ? prog.localCar[match.current] : prog.selected, !mp);
         scene.drawPen(c, drawing, line, col);
+        if (Rules.on(prog.rules, Rules.RAIN)) scene.drawRain(c, clock);
+        scene.vignette(c);
         c.save(); uiSpace(c);
         hud.drawUi(c);
         c.restore();

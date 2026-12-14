@@ -18,28 +18,54 @@ final class Hud {
 
     // ------------------------------------------------------------------ piezas
 
-    /** Tubo de nitro (cristal con liquido). level 0..1. */
+    /** Tubo de nitro: cristal con marco metalico, liquido con brillo, burbujas, llamas al usarlo y pulso al estar lleno. */
     void tube(Canvas c, float x, float y, float w, float h, float level, boolean active, boolean skid, int accent, boolean dim) {
-        float rad = w / 2f;
-        if (active) P.round(c, x - 7f, y - 7f, x + w + 7f, y + h + 7f, rad + 7f, skid ? 0x55EF5350 : 0x55FFB300);
-        P.round(c, x, y, x + w, y + h, rad, 0xCC0B1220);
-        float pad = 5f;
-        float lh = (h - 2f * pad) * Math.max(0f, Math.min(1f, level));
+        float rad = w / 2f, clk = g.clock;
+        level = Math.max(0f, Math.min(1f, level));
+        boolean full = level >= 0.985f && !active && !dim;
+        if (active || full) {                                                    // halo exterior
+            float pulse = 0.55f + 0.45f * (float) Math.sin(clk * (active ? 18f : 5f));
+            int gc = skid ? 0xEF5350 : (active ? 0xFFB300 : 0x00E5FF);
+            for (int i = 3; i >= 1; i--) {
+                int al = (int) ((active ? 78f : 52f) * (0.45f + 0.55f * pulse) / i);
+                P.round(c, x - 3f - i * 4f, y - 3f - i * 4f, x + w + 3f + i * 4f, y + h + 3f + i * 4f, rad + 3f + i * 4f, (al << 24) | gc);
+            }
+        }
+        P.round(c, x - 4f, y - 4f, x + w + 4f, y + h + 4f, rad + 4f, 0xFF2E3644);         // marco metalico
+        P.roundLine(c, x - 4f, y - 4f, x + w + 4f, y + h + 4f, rad + 4f, 3f, accent);
+        P.roundLine(c, x - 1.5f, y - 1.5f, x + w + 1.5f, y + h + 1.5f, rad + 1.5f, 1.4f, 0xFF6E7B90);
+        P.round(c, x, y, x + w, y + h, rad, 0xFF070C15);                                 // cristal
+        float pad = 5f, inner = h - 2f * pad, lh = inner * level;
         if (lh > 1f) {
-            int col;
-            if (skid) col = 0xFFEF5350;
-            else if (active) col = 0xFFFFB300;
-            else if (level >= 0.985f) col = 0xFF00E5FF;
-            else col = 0xFF29B6F6;
-            if (dim) col = 0xFF607D8B;
-            P.round(c, x + pad, y + h - pad - lh, x + w - pad, y + h - pad, Math.min(rad - pad, lh / 2f), col);
-            P.round(c, x + pad + 4f, y + h - pad - lh + 3f, x + pad + 9f, y + h - pad - 3f, 2.5f, 0x44FFFFFF);
+            float lx0 = x + pad, lx1 = x + w - pad, ly1 = y + h - pad, ly0 = ly1 - lh;
+            int base = dim ? 0xFF607D8B : skid ? 0xFFE53935 : active ? 0xFFFF9800 : full ? 0xFF00BCD4 : 0xFF1E88E5;
+            float r2 = Math.min(rad - pad, lh / 2f);
+            P.round(c, lx0, ly0, lx1, ly1, r2, Painter.shade(base, 0.62f));
+            P.round(c, lx0 + 2.5f, ly0 + 1.5f, lx1 - 5f, ly1 - 2f, Math.max(1f, r2 - 2.5f), base);
+            P.round(c, lx0 + 4.5f, ly0 + 3f, lx0 + 9.5f, ly1 - 5f, 2.5f, 0x55FFFFFF);
+            P.round(c, lx0 + 0.5f, ly0, lx1 - 0.5f, ly0 + Math.min(5f, lh), 2.5f, CarArt.lighten(base, 0.5f));
+            for (int i = 0; i < 3; i++) {                                                // burbujas
+                float tt = (clk * (0.30f + 0.11f * i) + i * 0.37f) % 1f;
+                float by = ly1 - 4f - tt * (lh - 6f);
+                if (by > ly0 + 4f) P.circle(c, lx0 + (lx1 - lx0) * (0.28f + 0.22f * i), by, 1.3f + 0.5f * i, 0x66FFFFFF);
+            }
+            if (active) {                                                                // llamas sobre el liquido
+                for (int i = 0; i < 3; i++) {
+                    float fx = lx0 + (lx1 - lx0) * (0.2f + 0.3f * i);
+                    float fh = 6f + 7f * (0.5f + 0.5f * (float) Math.sin(clk * 21f + i * 2.1f));
+                    P.round(c, fx - 2.6f, Math.max(y + 2f, ly0 - fh), fx + 2.6f, ly0 + 2f, 2.6f, 0xCCFFEB3B);
+                }
+            }
         }
-        for (int i = 1; i <= 3; i++) {                                       // marcas 25 / 50 / 75 %
-            float ty = y + h - pad - (h - 2f * pad) * (i / 4f);
-            P.line(c, x + w - pad - 9f, ty, x + w - pad - 1f, ty, 2f, 0x99FFFFFF);
+        P.bolt(c, x + w / 2f, y + h / 2f, w * 0.78f, full ? 0x66FFFFFF : 0x16FFFFFF);
+        for (int i = 1; i <= 3; i++) {                                                   // marcas 25 / 50 / 75 %
+            float ty = y + h - pad - inner * (i / 4f);
+            P.line(c, x + w - pad - 9f, ty, x + w - pad - 1f, ty, 2f, 0xAAFFFFFF);
         }
-        P.roundLine(c, x, y, x + w, y + h, rad, 3f, accent);
+        P.round(c, x + 3.5f, y + rad * 0.7f, x + 6.5f, y + h - rad * 0.7f, 1.5f, 0x22FFFFFF);   // reflejo del cristal
+        P.round(c, x - 6f, y - 3f, x + w + 6f, y + 4f, 3f, 0xFF4A5568);                   // tapas
+        P.round(c, x - 6f, y + h - 4f, x + w + 6f, y + h + 3f, 3f, 0xFF4A5568);
+        P.round(c, x - 5f, y - 2.5f, x + w + 5f, y - 0.5f, 1f, 0x44FFFFFF);
     }
 
     /** Insignia redonda con una letra (tecla). */
@@ -58,6 +84,26 @@ final class Hud {
         g.ui.add(Game.B_PAUSE, cx - r - 6f, cy - r - 6f, cx + r + 6f, cy + r + 6f);
     }
 
+    private static String tagText(int tag, boolean shortForm) {
+        switch (tag) {
+            case Race.TAG_PERFECT: return shortForm ? "¡PERFECTA!" : "¡SALIDA PERFECTA!";
+            case Race.TAG_FALSE: return shortForm ? "¡EN FALSO!" : "¡SALIDA EN FALSO!";
+            case Race.TAG_PAD: return shortForm ? "¡FRANJA!" : "¡FRANJA TURBO!";
+            case Race.TAG_OIL: return "¡ACEITE!";
+            case Race.TAG_DRAFT: return "REBUFO";
+            default: return null;
+        }
+    }
+
+    private static int tagColor(int tag) {
+        switch (tag) {
+            case Race.TAG_PERFECT: case Race.TAG_PAD: return 0xFF69F0AE;
+            case Race.TAG_FALSE: return 0xFFFF5252;
+            case Race.TAG_OIL: return 0xFFB0BEC5;
+            default: return 0xFF80DEEA;
+        }
+    }
+
     // ------------------------------------------------------------------ carrera: un jugador
 
     void race1(Canvas c, Race r) {
@@ -65,26 +111,31 @@ final class Hud {
         Race.Racer pl = r.racers[Race.PLAYER];
         int pos = r.positionOf(Race.PLAYER);
         P.round(c, 8f, 8f, sw - 8f, 66f, 16f, PANEL);
-        P.text(c, pos + "º", 24f, 37f, 44f, POS_COLOR[Math.min(3, pos - 1)], Paint.Align.LEFT);
-        float pw = P.textW(pos + "º", 44f);
-        P.text(c, "de " + r.racers.length, 24f + pw + 8f, 41f, 22f, 0xFFB0BEC5, Paint.Align.LEFT);
+        P.title(c, pos + "º", 24f, 37f, 58f, POS_COLOR[Math.min(3, pos - 1)], Paint.Align.LEFT);
+        float pw = P.titleW(pos + "º", 58f);
+        P.text(c, "de " + r.racers.length, 24f + pw + 8f, 42f, 22f, 0xFFB0BEC5, Paint.Align.LEFT);
         P.text(c, "VUELTA " + r.lapOf(Race.PLAYER) + "/" + r.laps, sw * 0.5f - 20f, 37f, 28f, 0xFFFFFFFF, Paint.Align.CENTER);
         P.text(c, g.fmtTime(pl.finish >= 0f ? pl.finish : r.time), sw - 92f, 37f, 28f, 0xFFFFFFFF, Paint.Align.RIGHT);
         pauseButton(c, sw - 42f, 37f, 24f);
 
-        float th = 190f, tw = 44f;
-        float tx = sw - tw - 24f, ty = sh * 0.5f - th * 0.5f + 20f;
+        float th = 190f, tw = 46f;
+        float tx = sw - tw - 36f, ty = sh * 0.5f - th * 0.5f + 20f;
         tube(c, tx, ty, tw, th, pl.tank, pl.active, pl.skid, pl.color, pl.finish >= 0f);
-        P.shadowText(c, "TURBO", tx + tw * 0.5f, ty - 14f, 19f, 0xFFFFFFFF, Paint.Align.CENTER);
+        P.title(c, "TURBO", tx + tw * 0.5f, ty - 18f, 28f, 0xFFFFFFFF, Paint.Align.CENTER);
         if (pl.auto) P.shadowText(c, "AUTO", tx + tw * 0.5f, ty + th + 16f, 19f, 0xFF80DEEA, Paint.Align.CENTER);
         else if (pl.tank >= 0.985f && !pl.active && r.time > 0.5f) P.shadowText(c, "¡LLENO!", tx + tw * 0.5f, ty + th + 16f, 19f, 0xFF00E5FF, Paint.Align.CENTER);
         if (pl.skid) P.shadowText(c, "¡DERRAPE!", sw * 0.5f - 20f, 98f, 30f, 0xFFFF7043, Paint.Align.CENTER);
+        String tg = pl.tagT > 0f ? tagText(pl.tag, false) : null;
+        if (tg != null) {
+            int a = (int) (255f * Math.min(1f, pl.tagT * 3f));
+            P.shadowText(c, tg, sw * 0.5f - 20f, pl.skid ? 134f : 98f, 30f, (a << 24) | (tagColor(pl.tag) & 0xFFFFFF), Paint.Align.CENTER);
+        }
         if (g.hintT < 7f && pl.finish < 0f && !pl.auto) {
             int a = (int) (255f * Math.min(1f, (7f - g.hintT)));
             P.shadowText(c, "Mantén pulsado para el TURBO", sw * 0.5f - 30f, sh - 24f, 24f, (a << 24) | 0xFFFFFF, Paint.Align.CENTER);
         }
         if (pl.finish >= 0f) {
-            P.shadowText(c, "¡META!", sw * 0.5f - 20f, sh * 0.5f, 84f, 0xFFFFFFFF, Paint.Align.CENTER);
+            P.title(c, "¡META!", sw * 0.5f - 20f, sh * 0.5f, 120f, 0xFFFFFFFF, Paint.Align.CENTER);
         }
     }
 
@@ -109,6 +160,7 @@ final class Hud {
             P.text(c, m.name(p), ix, ty + 54f, 22f, k.color, al);
             if (k.finish >= 0f) P.text(c, r.positionOf(p) + "º", ix, ty + 84f, 32f, POS_COLOR[Math.min(3, r.positionOf(p) - 1)], al);
             else if (k.skid) P.text(c, "¡DERRAPE!", ix, ty + 84f, 20f, 0xFFFF7043, al);
+            else if (k.tagT > 0f && tagText(k.tag, true) != null) P.textFit(c, tagText(k.tag, true), ix, ty + 84f, 20f, 92f, tagColor(k.tag), al);
             else P.text(c, "V" + r.lapOf(p) + "/" + r.laps, ix, ty + 84f, 22f, 0xFFB0BEC5, al);
         }
         // marcador central: vuelta, tiempo y orden
@@ -149,11 +201,15 @@ final class Hud {
                 P.circle(c, lx + i * 70f, ly, 22f, col);
             }
         }
+        if (g.state == Game.S_COUNT && t < 3f && Rules.on(g.prog.rules, Rules.LAUNCH)) {
+            P.shadowText(c, "¡Turbo justo al ponerse en VERDE!", cx, cy + 120f, 28f, 0xFFFFE082, Paint.Align.CENTER);
+            P.shadowText(c, "Si pulsas antes, calas", cx, cy + 154f, 22f, 0xFFFFFFFF, Paint.Align.CENTER);
+        }
         String s = t >= 3f ? "¡YA!" : String.valueOf(3 - step);
-        float size = 150f * (1f + 0.35f * (1f - f));
+        float size = 190f * (1f + 0.35f * (1f - f));
         int a = (int) (255f * Math.max(0f, Math.min(1f, 1.4f - f)));
         int col = t >= 3f ? 0x69F0AE : 0xFFFFFF;
-        P.shadowText(c, s, cx, cy, t >= 3f ? 130f : size, (a << 24) | col, Paint.Align.CENTER);
+        P.title(c, s, cx, cy, t >= 3f ? 170f : size, (a << 24) | col, Paint.Align.CENTER);
     }
 
     // ------------------------------------------------------------------ fase de dibujo
@@ -173,7 +229,7 @@ final class Hud {
         if (g.mp) {
             int p = g.match.current;
             P.circle(c, 96f, 26f, 11f, Match.COLORS[p]);
-            P.text(c, "Jugador " + (p + 1) + " · " + Match.NAMES[p], 116f, 26f, 28f, 0xFFFFFFFF, Paint.Align.LEFT);
+            P.text(c, "Jugador " + (p + 1) + " · " + g.match.name(p), 116f, 26f, 28f, 0xFFFFFFFF, Paint.Align.LEFT);
             P.text(c, "Sales en la casilla " + (g.match.slotOf(p) + 1) + " de " + g.match.players, 84f, 53f, 21f, 0xFFB0BEC5, Paint.Align.LEFT);
         } else {
             P.text(c, g.track.name, 84f, 26f, 30f, 0xFFFFFFFF, Paint.Align.LEFT);
@@ -213,10 +269,13 @@ final class Hud {
     void button(Canvas c, int id, float l, float t, float r, float b, String label, int color, float size) {
         boolean pr = g.ui.pressed == id;
         float d = pr ? 2f : 0f;
-        P.round(c, l, t + 4f, r, b + 4f, 14f, 0x55000000);
-        P.round(c, l, t + d, r, b + d, 14f, pr ? Painter.shade(color, 0.8f) : color);
-        P.round(c, l + 3f, t + d + 3f, r - 3f, t + d + (b - t) * 0.45f, 11f, 0x22FFFFFF);
-        P.textFit(c, label, (l + r) / 2f, (t + b) / 2f + d, size, (r - l) - 20f, 0xFFFFFFFF, Paint.Align.CENTER);
+        P.round(c, l, t + 6f, r, b + 6f, 15f, 0x66000000);
+        P.round(c, l, t + d, r, b + d, 15f, Painter.shade(color, 0.6f));
+        P.round(c, l + 2.5f, t + d + 2.5f, r - 2.5f, b + d - 3.5f, 13f, pr ? Painter.shade(color, 0.86f) : color);
+        P.round(c, l + 6f, t + d + 5f, r - 6f, t + d + (b - t) * 0.46f, 10f, 0x2EFFFFFF);
+        P.round(c, l + 6f, t + d + (b - t) * 0.76f, r - 6f, b + d - 7f, 8f, 0x14000000);
+        P.textFit(c, label, (l + r) / 2f + 1.5f, (t + b) / 2f + d + 1.5f, size, (r - l) - 20f, 0x66000000, Paint.Align.CENTER);
+        P.textFit(c, label, (l + r) / 2f, (t + b) / 2f + d - 1f, size, (r - l) - 20f, 0xFFFFFFFF, Paint.Align.CENTER);
         g.ui.add(id, l, t, r, b);
     }
 }

@@ -9,6 +9,8 @@ final class Match {
     static final char[] KEYS = {'Q', 'P', 'Z', 'M'};
     static final int[] LAPS = {1, 2, 3, 5};
 
+    String[] custom;                // nombres elegidos (de Progress); vacio = por defecto
+
     int players = 2;
     int lapsIdx = 2;                // 3 vueltas
     int trackIdx = 0;
@@ -28,7 +30,9 @@ final class Match {
     /** Casilla de parrilla del jugador p en la carrera actual (rota en cada carrera). */
     int slotOf(int p) { return (p + raceNo) % players; }
 
-    String name(int p) { return NAMES[p]; }
+    boolean hasCustom(int p) { return custom != null && custom[p] != null && custom[p].length() > 0; }
+
+    String name(int p) { return hasCustom(p) ? custom[p] : NAMES[p]; }
 
     void newRace() {
         current = 0;

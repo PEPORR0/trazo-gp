@@ -6,12 +6,16 @@ import java.util.Random;
 final class Ai {
     private Ai() {}
 
+    /** Con lluvia los rivales tambien pierden agarre (lo fija Game antes de crear la carrera). */
+    static boolean rain;
+
     /** Coche de referencia (el inicial sin mejoras). */
     static Car.Stats refCar() { return Car.effective(0, 0, 0, 0); }
 
     /** Razon (tiempo de vuelta rival / vuelta ideal del coche de referencia) segun nivel del circuito. */
     static float ratio(int tier, int idx) {
-        float base = 1.32f - 0.0375f * tier;
+        float u = Math.max(0f, Math.min(1f, tier / 34f));
+        float base = 1.30f - 0.53f * (float) Math.pow(u, 0.9);
         float[] spread = {0.975f, 1.0f, 1.035f};
         return base * spread[idx % 3];
     }
@@ -62,6 +66,10 @@ final class Ai {
         if (bestO == null) { bestO = new float[tr.n]; bestT = 999f; }
         tr.bestOff = bestO;
         tr.bestTime = bestT;
+        // potencial del mejor coche en este circuito (los trazados tecnicos dan menos margen: rivales algo mas lentos)
+        float[][] r = raw(tr, bestO, 0, 0f, 0f, 700f);
+        Line top = Line.build(tr, r[0], r[1], tr.n, Car.effective(Car.COUNT - 1, Car.MAX_LEVEL, Car.MAX_LEVEL, Car.MAX_LEVEL));
+        if (top != null && top.valid && top.lapTime > 0f && bestT < 900f) tr.gain = bestT / top.lapTime;
     }
 
     /** Linea del rival 'idx' (0..2) en la casilla 'slot', calibrada a su nivel de dificultad. */
@@ -74,9 +82,10 @@ final class Ai {
         float[][] r = raw(tr, tr.bestOff, slot, amp, ph, len);
         Line L = Line.build(tr, r[0], r[1], tr.n, refCar());
         if (L == null || !L.valid) return null;
-        float target = tr.bestTime * ratio(tr.tier, idx) * (1f + (rnd.nextFloat() - 0.5f) * 0.02f);
+        float fix = (float) Math.pow(1.46f / Math.max(1.1f, tr.gain), 0.6f);
+        float target = tr.bestTime * ratio(tr.tier, idx) * fix * (1f + (rnd.nextFloat() - 0.5f) * 0.02f);
         float k = L.lapTime / target;
-        L.setCar(refCar().scaled(k, k * k));
+        L.setCar((rain ? Rules.wet(refCar()) : refCar()).scaled(k, k * k));
         return L;
     }
 }

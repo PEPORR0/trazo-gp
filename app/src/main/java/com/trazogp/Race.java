@@ -19,9 +19,16 @@ final class Race {
     static final float SKID_K = 3.0f;             // severidad del derrape con turbo en curva
     static final float SKID_MIN = 0.5f;           // ritmo minimo mientras derrapa
 
+    // reglas opcionales
+    static final float DRAFT_RANGE = 150f, DRAFT_SIDE = 46f, DRAFT_GAIN = 0.07f, DRAFT_TANK = 0.05f;
+    static final float PAD_TIME = 1.2f, PAD_GAIN = 0.16f, OIL_TIME = 0.8f, OIL_LOSS = 0.30f;
+    static final float LAUNCH_WINDOW = 0.32f, LAUNCH_TIME = 1.3f, LAUNCH_GAIN = 0.24f, FALSE_START = 1.4f;
+    static final int TAG_NONE = 0, TAG_PERFECT = 1, TAG_FALSE = 2, TAG_PAD = 3, TAG_OIL = 4, TAG_DRAFT = 5;
+
     static final class Racer {
         String name;
         int color;
+        int model;              // forma del coche (0..Car.COUNT-1)
         boolean human;
         boolean auto;           // turbo automatico (rivales y ayuda del jugador)
         int seat = -1;          // puesto de mando de un humano (esquina del tubo)
@@ -39,6 +46,12 @@ final class Race {
         int lapsDone;
         float slack;            // IA: paciencia antes de gastar turbo
         float latBase;          // carga lateral sin turbo
+        float draft;            // rebufo (0..1)
+        float padT, padG, slipT; // tiempo restante y fuerza del impulso (franja/salida) y tiempo de perdida (aceite/calado)
+        int tag;                // ultimo suceso para el HUD (TAG_*)
+        float tagT;             // tiempo que queda de mostrarlo
+        boolean early, launched;
+        int inItem = -1;        // objeto de pista sobre el que esta el coche
         final Line.State st = new Line.State();   // estado para dibujar (con efecto del turbo)
     }
 
@@ -47,6 +60,7 @@ final class Race {
     final Racer[] racers;
     final int[] ord;
     float time;
+    int rules;                                    // reglas opcionales (bits de Rules)
     private float acc;
 
     private Race(Track tr, int laps, int count) {
@@ -85,6 +99,7 @@ final class Race {
                             Car.RIVAL_COLORS[(colBase + i) % Car.RIVAL_COLORS.length], i);
             r.slack = rnd.nextFloat() * 0.25f;
             r.auto = true;
+            r.model = Math.min(Car.COUNT - 1, tr.tier * Car.COUNT / Tracks.COUNT + new Random(seed * 31 + i).nextInt(3));
             rc.racers[i] = r;
         }
         Line pl = playerLine != null ? playerLine : rival(tr, 1, 3, seed + 99);
@@ -118,6 +133,7 @@ final class Race {
             Racer r = racer(rival(tr, i % 3, i, seed + i), tr.laps, "IA", Car.RIVAL_COLORS[i % Car.RIVAL_COLORS.length], i);
             r.slack = rnd.nextFloat() * 0.25f;
             r.auto = true;
+            r.model = (int) Math.floorMod(seed + i * 5L, (long) Car.COUNT);
             rc.racers[i] = r;
         }
         rc.finishSetup();
@@ -134,7 +150,70 @@ final class Race {
 
     /** Mantener pulsado el turbo del humano i. */
     void setWant(int i, boolean on) {
-        if (i >= 0 && i < racers.length && racers[i].human && !racers[i].auto) racers[i].want = on;
+        if (i < 0 || i >= racers.length) return;
+        Racer r = racers[i];
+        if (!r.human || r.auto) return;
+        if (on && !r.want && (rules & Rules.LAUNCH) != 0 && !r.launched && !r.early && time < LAUNCH_WINDOW) {
+            r.launched = true;                     // salida perfecta: impulso y un poco de turbo
+            r.padT = LAUNCH_TIME;
+            r.padG = LAUNCH_GAIN;
+            r.tank = Math.min(1f, r.tank + 0.12f);
+            tag(r, TAG_PERFECT, 1.8f);
+        }
+        r.want = on;
+    }
+
+    /** El jugador i tenia el turbo pulsado cuando se puso el verde. */
+    void falseStart(int i) {
+        Racer r = racers[i];
+        if (!r.human || r.auto || (rules & Rules.LAUNCH) == 0) return;
+        r.early = true;
+        r.slipT = FALSE_START;
+        tag(r, TAG_FALSE, 1.8f);
+    }
+
+    private static void tag(Racer r, int t, float dur) {
+        r.tag = t;
+        r.tagT = dur;
+    }
+
+    /** Rebufo: cuanto mas cerca y mas centrado detras de otro coche, mayor es el efecto. */
+    private float draftTarget(Racer r) {
+        float best = 0f;
+        float ch = (float) Math.cos(r.st.heading), sh = (float) Math.sin(r.st.heading);
+        for (Racer o : racers) {
+            if (o == r || o.finish >= 0f) continue;
+            float gap = o.st.prog - r.st.prog;
+            if (gap < 12f || gap > DRAFT_RANGE) continue;
+            float lat = Math.abs(-sh * (o.st.x - r.st.x) + ch * (o.st.y - r.st.y));
+            if (lat > DRAFT_SIDE) continue;
+            float q = (1f - gap / DRAFT_RANGE) * (1f - 0.6f * lat / DRAFT_SIDE);
+            if (q > best) best = q;
+        }
+        return best;
+    }
+
+    /** Franjas turbo y charcos de aceite (solo coches humanos, dibujados por jugadores). */
+    private void itemsCheck(Racer r) {
+        int hit = -1;
+        for (int k = 0; k < track.itemCount; k++) {
+            float dx = r.st.x - track.ix[k], dy = r.st.y - track.iy[k], rad = track.ir[k];
+            float ch = (float) Math.cos(track.ih[k]), sh = (float) Math.sin(track.ih[k]);
+            float fwd = dx * ch + dy * sh, lat = -dx * sh + dy * ch;
+            boolean in;
+            if (track.ik[k] == 0) {
+                in = Math.abs(fwd) < rad * 1.35f + 6f && Math.abs(lat) < rad * 0.85f + 9f;
+            } else {
+                float a = fwd / (rad * 1.38f + 4f), b = lat / (rad * 0.95f + 7f);
+                in = a * a + b * b < 1f;
+            }
+            if (in) { hit = k; break; }
+        }
+        if (hit >= 0 && hit != r.inItem) {
+            if (track.ik[hit] == 0) { r.padT = PAD_TIME; r.padG = PAD_GAIN; tag(r, TAG_PAD, 1.2f); }
+            else { r.slipT = OIL_TIME; tag(r, TAG_OIL, 1.2f); }
+        }
+        r.inItem = hit;
     }
 
     private boolean aiWants(Racer r) {
@@ -164,11 +243,30 @@ final class Race {
             if (on) r.tank = Math.max(0f, r.tank - h * NITRO_DRAIN);
             else r.tank = Math.min(1f, r.tank + h * NITRO_CHARGE);
 
+            float extra = 0f, slow = 1f;
+            if (rules != 0) {
+                if ((rules & Rules.DRAFT) != 0 && r.finish < 0f) {
+                    r.draft += (draftTarget(r) - r.draft) * Math.min(1f, h * 6f);
+                    if (r.draft > 0.02f) {
+                        extra += DRAFT_GAIN * r.draft;
+                        r.tank = Math.min(1f, r.tank + h * DRAFT_TANK * r.draft);
+                        if (r.human && r.draft > 0.3f && r.tagT < 0.3f) tag(r, TAG_DRAFT, 0.4f);
+                    }
+                } else {
+                    r.draft = 0f;
+                }
+                if (r.human && (rules & Rules.PADS) != 0 && r.finish < 0f) itemsCheck(r);
+                if (r.padT > 0f) { extra += r.padG * Math.min(1f, r.padT / 0.3f); r.padT -= h; }
+                if (r.slipT > 0f) { slow = 1f - OIL_LOSS * Math.min(1f, r.slipT / 0.3f); r.slipT -= h; }
+            }
+            if (r.tagT > 0f) r.tagT -= h;
+
             float gain = NITRO_GAIN * r.boost;
             float rate = 1f + gain;
             float latB = r.latBase * rate * rate;
             r.skid = r.boost > 0.05f && latB > 1.0f;
             if (r.skid) rate = Math.max(SKID_MIN, rate - (latB - 1f) * SKID_K);   // se pasa de agarre: derrapa
+            rate = (rate + extra * Math.max(0f, 1f - r.latBase * 1.1f)) * slow;   // extras: se apagan en curva fuerte
 
             float prev = r.tau;
             r.tau += h * rate;

@@ -10,6 +10,22 @@ final class Progress {
     final float[] best = new float[Tracks.COUNT];              // mejor tiempo de carrera (0 = ninguno)
     boolean sound = true, vibration = true, assist = false;   // assist = turbo automatico
     int races = 0;
+    int rules = 0;                                              // reglas opcionales (bits de Rules)
+    boolean balanced = true;                                   // local: coches equilibrados
+    final int[] localCar = {0, 1, 2, 3};                       // local: coche de cada jugador
+    int camMode = 1;                                           // 0 circuito entero, 1 camara que sigue con zoom
+    final String[] names = {"", "", "", ""};                   // local: nombres elegidos (vacio = por defecto)
+
+    /** Limpia un nombre: letras, numeros, espacios y . - _ ; maximo 10 caracteres. */
+    static String cleanName(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length() && b.length() < 10; i++) {
+            char ch = s.charAt(i);
+            if (Character.isLetterOrDigit(ch) || ch == '.' || ch == '-' || ch == '_' || (ch == ' ' && b.length() > 0)) b.append(ch);
+        }
+        return b.toString().trim();
+    }
 
     // ------------------------------------------------------------------ reglas
 
@@ -72,7 +88,7 @@ final class Progress {
     // ------------------------------------------------------------------ texto
 
     String serialize() {
-        StringBuilder b = new StringBuilder("v1");
+        StringBuilder b = new StringBuilder("v2");
         b.append('|').append(coins).append('|').append(selected).append('|').append(owned).append('|')
          .append(sound ? 1 : 0).append(vibration ? 1 : 0).append(assist ? 1 : 0).append('|').append(races).append('|');
         for (int c = 0; c < Car.COUNT; c++) for (int k = 0; k < 3; k++) b.append(up[c][k]).append(',');
@@ -80,12 +96,17 @@ final class Progress {
         for (int i = 0; i < stars.length; i++) b.append(stars[i]).append(',');
         b.append('|');
         for (int i = 0; i < best.length; i++) b.append(best[i]).append(',');
+        b.append('|').append(rules).append('|').append(balanced ? 1 : 0).append('|');
+        for (int i = 0; i < localCar.length; i++) b.append(localCar[i]).append(',');
+        b.append('|').append(camMode).append('|');
+        for (int i = 0; i < names.length; i++) b.append(cleanName(names[i])).append(',');
         return b.toString();
     }
 
     static Progress parse(String s) {
         Progress p = new Progress();
-        if (s == null || !s.startsWith("v1|")) return p;
+        if (s == null || !(s.startsWith("v1|") || s.startsWith("v2|"))) return p;
+        boolean v1 = s.startsWith("v1|");
         try {
             String[] f = s.split("\\|", -1);
             p.coins = Math.max(0, Integer.parseInt(f[1]));
@@ -105,12 +126,25 @@ final class Progress {
                 }
             }
             String[] st = f[7].split(",");
-            for (int i = 0; i < Tracks.COUNT && i < st.length; i++) {
-                if (st[i].length() > 0) p.stars[i] = Math.max(0, Math.min(3, Integer.parseInt(st[i])));
+            for (int i = 0; i < st.length && i < (v1 ? 12 : Tracks.COUNT); i++) {
+                if (st[i].length() > 0) p.stars[v1 ? Tracks.OLD_TO_NEW[i] : i] = Math.max(0, Math.min(3, Integer.parseInt(st[i])));
             }
             String[] bt = f[8].split(",");
-            for (int i = 0; i < Tracks.COUNT && i < bt.length; i++) {
-                if (bt[i].length() > 0) p.best[i] = Math.max(0f, Float.parseFloat(bt[i]));
+            for (int i = 0; i < bt.length && i < (v1 ? 12 : Tracks.COUNT); i++) {
+                if (bt[i].length() > 0) p.best[v1 ? Tracks.OLD_TO_NEW[i] : i] = Math.max(0f, Float.parseFloat(bt[i]));
+            }
+            if (!v1 && f.length >= 12) {
+                p.rules = Math.max(0, Integer.parseInt(f[9])) & 15;
+                p.balanced = f[10].equals("1");
+                String[] lc = f[11].split(",");
+                for (int i = 0; i < lc.length && i < p.localCar.length; i++) {
+                    if (lc[i].length() > 0) p.localCar[i] = Math.max(0, Math.min(Car.COUNT - 1, Integer.parseInt(lc[i])));
+                }
+            }
+            if (!v1 && f.length >= 14) {
+                p.camMode = f[12].equals("0") ? 0 : 1;
+                String[] nm = f[13].split(",", -1);
+                for (int i = 0; i < nm.length && i < p.names.length; i++) p.names[i] = cleanName(nm[i]);
             }
             if (!p.has(p.selected)) p.selected = 0;
         } catch (RuntimeException e) {

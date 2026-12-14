@@ -1,0 +1,147 @@
+package com.trazogp;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Shader;
+
+import java.util.Random;
+
+/** Texturas procedurales que se repiten (suelo, asfalto, gravilla) para cada tema. Se crean una sola vez. */
+final class Tex {
+    private Tex() {}
+
+    static final int GROUND_SIZE = 512, ASPHALT_SIZE = 256, GRAVEL_SIZE = 128;
+
+    // colores del suelo (franja oscura, franja clara) y de la gravilla por tema: hierba, desierto, nieve, noche
+    private static final int[][] GROUND = {
+        {0xFF2E7236, 0xFF3A8841}, {0xFFC4A064, 0xFFD0AC72}, {0xFFCBDAE6, 0xFFDCE8F2}, {0xFF15211B, 0xFF1B2B23}
+    };
+    private static final int[] ASPHALT = {0xFF3D4048, 0xFF4B474A, 0xFF454B55, 0xFF2D3037};
+    private static final int[] GRAVEL = {0xFF9C9D90, 0xFFB8935A, 0xFFC6D4DE, 0xFF3B443F};
+
+    private static final Bitmap[] ground = new Bitmap[4], asphalt = new Bitmap[4], gravel = new Bitmap[4];
+    private static final BitmapShader[] gShader = new BitmapShader[4], aShader = new BitmapShader[4], rShader = new BitmapShader[4];
+
+    static BitmapShader ground(int theme) {
+        if (gShader[theme] == null) {
+            ground[theme] = makeGround(theme);
+            gShader[theme] = new BitmapShader(ground[theme], Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        }
+        return gShader[theme];
+    }
+
+    static BitmapShader asphalt(int theme) {
+        if (aShader[theme] == null) {
+            asphalt[theme] = makeAsphalt(theme);
+            aShader[theme] = new BitmapShader(asphalt[theme], Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        }
+        return aShader[theme];
+    }
+
+    static BitmapShader gravel(int theme) {
+        if (rShader[theme] == null) {
+            gravel[theme] = makeGravel(theme);
+            rShader[theme] = new BitmapShader(gravel[theme], Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        }
+        return rShader[theme];
+    }
+
+    // ------------------------------------------------------------------ ruido
+
+    private static float smooth(float t) { return t * t * (3f - 2f * t); }
+
+    /** Ruido de valor que se repite (nx x ny celdas por lado), valores 0..1. */
+    static float[] noise(int size, int nx, int ny, long seed) {
+        Random r = new Random(seed);
+        float[] lat = new float[nx * ny];
+        for (int i = 0; i < lat.length; i++) lat[i] = r.nextFloat();
+        float[] out = new float[size * size];
+        for (int y = 0; y < size; y++) {
+            float fy = (float) y * ny / size;
+            int y0 = (int) fy, y1 = (y0 + 1) % ny;
+            float ty = smooth(fy - y0);
+            for (int x = 0; x < size; x++) {
+                float fx = (float) x * nx / size;
+                int x0 = (int) fx, x1 = (x0 + 1) % nx;
+                float tx = smooth(fx - x0);
+                float a = lat[y0 * nx + x0] + (lat[y0 * nx + x1] - lat[y0 * nx + x0]) * tx;
+                float b = lat[y1 * nx + x0] + (lat[y1 * nx + x1] - lat[y1 * nx + x0]) * tx;
+                out[y * size + x] = a + (b - a) * ty;
+            }
+        }
+        return out;
+    }
+
+    private static int mul(int c, float k) {
+        int r = Math.max(0, Math.min(255, Math.round(((c >> 16) & 0xFF) * k)));
+        int g = Math.max(0, Math.min(255, Math.round(((c >> 8) & 0xFF) * k)));
+        int b = Math.max(0, Math.min(255, Math.round((c & 0xFF) * k)));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private static int mix(int a, int b, float t) {
+        int r = Math.round(((a >> 16) & 0xFF) * (1f - t) + ((b >> 16) & 0xFF) * t);
+        int g = Math.round(((a >> 8) & 0xFF) * (1f - t) + ((b >> 8) & 0xFF) * t);
+        int bl = Math.round((a & 0xFF) * (1f - t) + (b & 0xFF) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    // ------------------------------------------------------------------ texturas
+
+    private static Bitmap makeGround(int th) {
+        int n = GROUND_SIZE;
+        float[] low = noise(n, 4, 4, 11 + th), mid = noise(n, 16, 16, 23 + th), fine = noise(n, 128, 128, 37 + th);
+        float[] rip = noise(n, 3, 40, 53 + th);
+        Random r = new Random(77 + th);
+        int[] px = new int[n * n];
+        for (int y = 0; y < n; y++) {
+            boolean light = ((y / 32) & 1) == 1;                             // franjas de corte (hierba) / surcos
+            int base = light ? GROUND[th][1] : GROUND[th][0];
+            for (int x = 0; x < n; x++) {
+                int i = y * n + x;
+                float k = 1f + (low[i] - 0.5f) * 0.20f + (mid[i] - 0.5f) * 0.10f + (fine[i] - 0.5f) * 0.09f + (r.nextFloat() - 0.5f) * 0.04f;
+                if (th == 1) k += (rip[i] - 0.5f) * 0.10f;                      // dunas
+                int c = mul(base, k);
+                if (th == 0 && fine[i] > 0.78f) c = mul(c, 1.08f);              // briznas claras
+                if (th == 2 && r.nextInt(500) == 0) c = 0xFFFFFFFF;             // destellos
+                if (th == 3 && low[i] > 0.62f) c = mix(c, 0xFF1D3B33, 0.25f);   // charcos de luz de luna
+                px[i] = c;
+            }
+        }
+        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        b.setPixels(px, 0, n, 0, 0, n, n);
+        return b;
+    }
+
+    private static Bitmap makeAsphalt(int th) {
+        int n = ASPHALT_SIZE;
+        float[] low = noise(n, 4, 4, 91 + th), mid = noise(n, 24, 24, 97 + th), fine = noise(n, 128, 128, 101 + th);
+        Random r = new Random(5 + th);
+        int[] px = new int[n * n];
+        for (int i = 0; i < px.length; i++) {
+            float k = 1f + (low[i] - 0.5f) * 0.10f + (mid[i] - 0.5f) * 0.08f + (fine[i] - 0.5f) * 0.12f + (r.nextFloat() - 0.5f) * 0.07f;
+            int c = mul(ASPHALT[th], k);
+            int q = r.nextInt(120);
+            if (q == 0) c = mul(c, 1.35f);                                      // grava clara
+            else if (q == 1) c = mul(c, 0.72f);                                 // poro oscuro
+            px[i] = c;
+        }
+        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        b.setPixels(px, 0, n, 0, 0, n, n);
+        return b;
+    }
+
+    private static Bitmap makeGravel(int th) {
+        int n = GRAVEL_SIZE;
+        float[] low = noise(n, 4, 4, 131 + th);
+        Random r = new Random(9 + th);
+        int[] px = new int[n * n];
+        for (int i = 0; i < px.length; i++) {
+            float k = 1f + (low[i] - 0.5f) * 0.14f + (r.nextFloat() - 0.5f) * 0.30f;
+            px[i] = mul(GRAVEL[th], k);
+        }
+        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        b.setPixels(px, 0, n, 0, 0, n, n);
+        return b;
+    }
+}

@@ -39,3 +39,12 @@ Si el juego se abre pero aparece texto rojo abajo en la pantalla, hazme una capt
 * La clave de firma (`keystore/trazogp.jks`, contraseña `trazogp123`) va incluida a propósito para que las versiones nuevas se instalen encima de las antiguas y conserves el progreso. Si el repositorio es público, cualquiera puede ver esa clave; para un juego personal no importa. Si la borras, se generará otra en cada compilación y tendrás que desinstalar el juego antes de instalar una versión nueva.
 * El progreso (monedas, estrellas, coches) se guarda en el móvil. Ajustes → Borrar progreso lo reinicia.
 * No se usa ningún permiso de Android ni internet.
+
+
+## Novedades 1.1
+
+- 35 circuitos (20 muy rápidos, marcados con ⚡) en 4 ambientes: hierba, desierto, nieve y noche.
+- 12 coches distintos (3 familias de carrocería). En el modo local todo está desbloqueado y cada jugador elige su coche y puede poner su nombre.
+- Reglas extra opcionales: rebufo, franjas de impulso y charcos de aceite, salida lanzada y lluvia.
+- Cámara cenital que se acerca y sigue la acción (se puede apagar en Ajustes).
+- Texturas nuevas: suelo, asfalto, gravilla, pianos, muros con sombra, gradas, farolas y faros de noche.

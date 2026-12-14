@@ -16,8 +16,10 @@ final class Widgets {
     }
 
     void panel(Canvas c, float l, float t, float r, float b, int color) {
-        P.round(c, l, t + 4f, r, b + 4f, 18f, 0x40000000);
+        P.round(c, l, t + 5f, r, b + 5f, 18f, 0x55000000);
         P.round(c, l, t, r, b, 18f, color);
+        P.roundLine(c, l + 1f, t + 1f, r - 1f, b - 1f, 17f, 2f, 0x26FFFFFF);
+        P.round(c, l + 14f, t + 3f, r - 14f, t + 5f, 1f, 0x1CFFFFFF);
     }
 
     /** Cabecera: boton atras, titulo y monedas. */
@@ -26,7 +28,7 @@ final class Widgets {
         P.round(c, 10f, 10f, 66f, 66f, 14f, pr ? 0xFF455A64 : 0xFF263238);
         P.arrow(c, 38f, 38f, 28f, false, 0xFFFFFFFF);
         g.ui.add(Game.B_BACK, 4f, 4f, 74f, 72f);
-        P.text(c, title, 84f, 38f, 38f, 0xFFFFFFFF, Paint.Align.LEFT);
+        P.title(c, title, 84f, 38f, 52f, 0xFFFFFFFF, Paint.Align.LEFT);
         if (showCoins) coins(c, 710f, 38f);
     }
 
@@ -49,7 +51,9 @@ final class Widgets {
     /** Fila con interruptor. */
     void toggle(Canvas c, int id, float l, float t, float r, float b, String label, String sub, boolean on) {
         boolean pr = g.ui.pressed == id;
+        P.round(c, l, t + 3f, r, b + 3f, 16f, 0x44000000);
         P.round(c, l, t, r, b, 16f, pr ? 0xFF2B3A55 : 0xFF1E2A3F);
+        P.roundLine(c, l + 1f, t + 1f, r - 1f, b - 1f, 15f, 1.6f, 0x22FFFFFF);
         P.text(c, label, l + 22f, sub == null ? (t + b) / 2f : t + (b - t) * 0.36f, 30f, 0xFFFFFFFF, Paint.Align.LEFT);
         if (sub != null) P.textFit(c, sub, l + 22f, t + (b - t) * 0.72f, 21f, r - l - 170f, 0xFF90A4AE, Paint.Align.LEFT);
         float tw = 92f, th = 48f, tx = r - tw - 18f, ty = (t + b) / 2f - th / 2f;
@@ -79,7 +83,7 @@ final class Widgets {
                 c.save();
                 c.translate(cx, cy);
                 c.scale(s / 44f, s / 44f);
-                P.car(c, 0f, 0f, 0f, color, false);
+                P.car(c, 0f, 0f, 0f, color, 0, false);
                 c.restore();
                 break;
             }

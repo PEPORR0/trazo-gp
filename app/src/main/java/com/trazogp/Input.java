@@ -20,6 +20,11 @@ final class Input {
         for (int i = 0; i < 4; i++) { touches[i] = 0; keyHeld[i] = false; wasHeld[i] = false; }
     }
 
+    /** El jugador p mantiene pulsado el turbo (dedo o tecla). */
+    boolean held(int p) {
+        return p >= 0 && p < 4 && (touches[p] > 0 || keyHeld[p]);
+    }
+
     /** Traslada los turbos mantenidos (dedos y teclas) a la carrera. */
     void applyTo(Race r) {
         int seats = g.mp ? g.match.players : 1;
@@ -104,7 +109,15 @@ final class Input {
                 if (code == Game.K_3 || code == Game.K_G) { onButton(Game.B_GARAGE); return true; }
                 if (code == Game.K_4) { onButton(Game.B_SETTINGS); return true; }
                 return false;
+            case Game.S_MP_PICK:
+                if (code >= Game.K_1 && code <= Game.K_3) { g.trackPage = code - Game.K_1; return true; }
+                return false;
+            case Game.S_MP_CARS:
+                if (code >= Game.K_1 && code < Game.K_1 + g.match.players) { onButton(Game.B_MPCAR + (code - Game.K_1) * 2 + 1); return true; }
+                if (code == Game.K_ENTER) { onButton(Game.B_MPGO); return true; }
+                return false;
             case Game.S_TRACKS: {
+                if (code >= Game.K_1 && code <= Game.K_3) { g.trackPage = code - Game.K_1; return true; }
                 if (code == Game.K_ENTER) {
                     int rec = g.menus.recommended();
                     if (rec < 0) {
@@ -157,6 +170,12 @@ final class Input {
             case Game.S_MP_SETUP:
                 g.goMenu();
                 return true;
+            case Game.S_MP_CARS: case Game.S_MP_PICK:
+                g.state = Game.S_MP_SETUP;
+                return true;
+            case Game.S_RULES:
+                g.state = g.rulesFrom;
+                return true;
             case Game.S_DRAW:
                 if (g.mp) g.goMpSetup(false); else g.goTracks();
                 return true;
@@ -191,7 +210,29 @@ final class Input {
         g.host.sfx(Game.SFX_CLICK);
         if (id >= Game.B_TRACK && id < Game.B_TRACK + Tracks.COUNT) {
             int i = id - Game.B_TRACK;
-            if (p.unlocked(i)) g.startDraw(i); else g.host.sfx(Game.SFX_ERROR);
+            if (g.state == Game.S_MP_PICK) { g.match.trackIdx = i; g.state = Game.S_MP_SETUP; }
+            else if (p.unlocked(i)) g.startDraw(i);
+            else g.host.sfx(Game.SFX_ERROR);
+            return;
+        }
+        if (id >= Game.B_PAGE && id < Game.B_PAGE + MenuScreens.PAGES) {
+            g.trackPage = id - Game.B_PAGE;
+            return;
+        }
+        if (id >= Game.B_RULE && id < Game.B_RULE + Rules.COUNT) {
+            p.rules ^= 1 << (id - Game.B_RULE);
+            g.host.save();
+            return;
+        }
+        if (id >= Game.B_MPCAR && id < Game.B_MPCAR + 8) {
+            int pl = (id - Game.B_MPCAR) / 2, dir = (id - Game.B_MPCAR) % 2;
+            p.localCar[pl] = (p.localCar[pl] + (dir == 1 ? 1 : Car.COUNT - 1)) % Car.COUNT;
+            g.host.save();
+            return;
+        }
+        if (id >= Game.B_NAME && id < Game.B_NAME + Match.MAX) {
+            int pl = id - Game.B_NAME;
+            g.host.askName(pl, g.match.name(pl));
             return;
         }
         if (id >= Game.B_UP0 && id < Game.B_UP0 + 3) {
@@ -294,6 +335,10 @@ final class Input {
                 p.assist = !p.assist;
                 g.host.save();
                 break;
+            case Game.B_CAM:
+                p.camMode = p.camMode == 1 ? 0 : 1;
+                g.host.save();
+                break;
             case Game.B_RESET:
                 g.confirmReset = true;
                 break;
@@ -313,7 +358,22 @@ final class Input {
                 g.match.trackIdx = (g.match.trackIdx + 1) % Tracks.COUNT;
                 break;
             case Game.B_START:
+                g.goMpCars();
+                break;
+            case Game.B_MPGO:
                 g.startMatch();
+                break;
+            case Game.B_PICK:
+                g.trackPage = g.match.trackIdx / MenuScreens.PAGE_SIZE;
+                g.state = Game.S_MP_PICK;
+                break;
+            case Game.B_BAL:
+                p.balanced = !p.balanced;
+                g.host.save();
+                break;
+            case Game.B_RULES:
+                g.rulesFrom = g.state;
+                g.state = Game.S_RULES;
                 break;
             case Game.B_READY:
                 g.beginMpTurn();

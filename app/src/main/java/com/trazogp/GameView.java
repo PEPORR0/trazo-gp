@@ -1,6 +1,12 @@
 package com.trazogp;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.view.WindowManager;
+import android.widget.EditText;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.os.Build;
@@ -193,4 +199,30 @@ final class GameView extends View implements Game.Host {
     }
 
     @Override public void quit() { activity.finish(); }
+
+    /** Pide el nombre de un jugador del modo local con un cuadro de texto (teclado tactil o fisico). */
+    @Override
+    public void askName(final int player, String current) {
+        try {
+            final EditText et = new EditText(activity);
+            et.setSingleLine(true);
+            et.setText(game.match.hasCustom(player) ? current : "");
+            et.setHint(Match.NAMES[player]);
+            et.setFilters(new InputFilter[] {new InputFilter.LengthFilter(10)});
+            et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            et.setSelectAllOnFocus(true);
+            AlertDialog.Builder b = new AlertDialog.Builder(activity);
+            b.setTitle("Nombre del jugador " + (player + 1));
+            b.setView(et);
+            b.setPositiveButton("Aceptar", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { game.setName(player, et.getText().toString()); }
+            });
+            b.setNegativeButton("Cancelar", null);
+            AlertDialog dlg = b.create();
+            if (dlg.getWindow() != null) dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            dlg.show();
+        } catch (RuntimeException e) {
+            err = e.toString();
+        }
+    }
 }

@@ -40,29 +40,106 @@ final class RaceScreens {
             choice(c, Game.B_PLAYERS + i, l, 114f, l + 220f, 172f, String.valueOf(i + 2), m.players == i + 2);
         }
         float cell = 680f / m.players;
-        for (int p = 0; p < m.players; p++) {
+        for (int p = 0; p < m.players; p++) {                       // nombres: toca para cambiarlos
             float x0 = 20f + p * cell;
-            P.circle(c, x0 + 18f, 206f, 13f, Match.COLORS[p]);
-            P.textFit(c, Match.NAMES[p] + " · tecla " + Match.KEYS[p], x0 + 38f, 206f, 21f, cell - 44f, 0xFFFFFFFF, Paint.Align.LEFT);
+            boolean prn = g.ui.pressed == Game.B_NAME + p;
+            P.round(c, x0, 182f, x0 + cell - 8f, 240f, 14f, prn ? 0xFF2B3A55 : 0xFF1E2A3F);
+            P.roundLine(c, x0, 182f, x0 + cell - 8f, 240f, 14f, 2f, (Match.COLORS[p] & 0xFFFFFF) | 0x99000000);
+            P.circle(c, x0 + 22f, 211f, 11f, Match.COLORS[p]);
+            P.textFit(c, m.name(p), x0 + 42f, 202f, 25f, cell - 62f, 0xFFFFFFFF, Paint.Align.LEFT);
+            P.textFit(c, "tecla " + Match.KEYS[p] + (cell > 200f ? " · toca para cambiar" : " · cambiar"), x0 + 42f, 226f, 16f, cell - 56f, 0xFF90A4AE, Paint.Align.LEFT);
+            g.ui.add(Game.B_NAME + p, x0, 182f, x0 + cell - 8f, 240f);
         }
 
-        P.text(c, "Vueltas", 24f, 252f, 25f, 0xFFB0BEC5, Paint.Align.LEFT);
+        P.text(c, "Vueltas", 24f, 262f, 25f, 0xFFB0BEC5, Paint.Align.LEFT);
         for (int i = 0; i < Match.LAPS.length; i++) {
             float l = 20f + i * 171f;
-            choice(c, Game.B_LAPS + i, l, 268f, l + 160f, 326f, String.valueOf(Match.LAPS[i]), m.lapsIdx == i);
+            choice(c, Game.B_LAPS + i, l, 276f, l + 160f, 330f, String.valueOf(Match.LAPS[i]), m.lapsIdx == i);
         }
 
         P.text(c, "Circuito", 24f, 360f, 25f, 0xFFB0BEC5, Paint.Align.LEFT);
         Track t = Tracks.get(m.trackIdx);
-        W.panel(c, 104f, 374f, 616f, 566f, 0xFF1E2A3F);
-        P.mini(c, t, 140f, 388f, 580f, 500f, THEME_LINE[t.theme], 8f);
-        P.textFit(c, t.name, 360f, 532f, 34f, 470f, 0xFFFFFFFF, Paint.Align.CENTER);
-        P.text(c, (m.trackIdx + 1) + " / " + Tracks.COUNT, 596f, 394f, 18f, 0xFF78909C, Paint.Align.RIGHT);
+        boolean prp = g.ui.pressed == Game.B_PICK;
+        W.panel(c, 104f, 374f, 616f, 566f, prp ? 0xFF2B3A55 : 0xFF1E2A3F);
+        g.ui.add(Game.B_PICK, 104f, 374f, 616f, 566f);
+        P.mini(c, t, 140f, 394f, 580f, 504f, THEME_LINE[t.theme], 8f);
+        P.textFit(c, t.name, 360f, 532f, 34f, 400f, 0xFFFFFFFF, Paint.Align.CENTER);
+        if (t.fast) P.bolt(c, 600f - 0f, 532f, 26f, 0xFFFFD54F);
+        P.text(c, "Toca para elegir · " + (m.trackIdx + 1) + " / " + Tracks.COUNT, 124f, 392f, 18f, 0xFF78909C, Paint.Align.LEFT);
         arrow(c, Game.B_TR_PREV, 20f, 420f, 92f, 520f, false);
         arrow(c, Game.B_TR_NEXT, 628f, 420f, 700f, 520f, true);
 
-        hud.button(c, Game.B_START, 20f, 590f, 700f, 664f, "¡A CORRER!", 0xFF2E9E4A, 38f);
-        P.text(c, "Se dibuja por turnos, en secreto. La parrilla rota en cada carrera.", 360f, 696f, 21f, 0xFF90A4AE, Paint.Align.CENTER);
+        hud.button(c, Game.B_START, 20f, 590f, 700f, 664f, "SIGUIENTE: COCHES Y REGLAS", 0xFF2E9E4A, 34f);
+        P.text(c, "Todo desbloqueado. Se dibuja por turnos, en secreto.", 360f, 696f, 21f, 0xFF90A4AE, Paint.Align.CENTER);
+        W.end(c);
+    }
+
+    // ------------------------------------------------------------------ coches y reglas del modo local
+
+    private static final String[] STAT_TAG = {"VELOC.", "ACELER.", "FRENOS", "AGARRE"};
+    private static final int[] STAT_COL = {0xFFEF5350, 0xFFFFA726, 0xFF42A5F5, 0xFF66BB6A};
+    private static final float[][] STAT_MAX = new float[2][4];       // [equilibrado?][estadistica]
+
+    static {
+        for (int bal = 0; bal < 2; bal++) {
+            for (int car = 0; car < Car.COUNT; car++) {
+                Car.Stats s = Car.local(car, bal == 1);
+                STAT_MAX[bal][0] = Math.max(STAT_MAX[bal][0], s.vmax);
+                STAT_MAX[bal][1] = Math.max(STAT_MAX[bal][1], s.accel);
+                STAT_MAX[bal][2] = Math.max(STAT_MAX[bal][2], s.brake);
+                STAT_MAX[bal][3] = Math.max(STAT_MAX[bal][3], s.grip);
+            }
+        }
+    }
+
+    private void miniToggle(Canvas c, int id, float l, float t, float r, float b, String label, boolean on) {
+        boolean pr = g.ui.pressed == id;
+        P.round(c, l, t, r, b, 14f, pr ? 0xFF2B3A55 : 0xFF1E2A3F);
+        P.textFit(c, label, l + 16f, (t + b) / 2f, 22f, r - l - 96f, 0xFFFFFFFF, Paint.Align.LEFT);
+        float tw = 58f, th = 32f, tx = r - tw - 12f, ty = (t + b) / 2f - th / 2f;
+        P.round(c, tx, ty, tx + tw, ty + th, th / 2f, on ? 0xFF2E9E4A : 0xFF4A5568);
+        P.circle(c, on ? tx + tw - th / 2f : tx + th / 2f, ty + th / 2f, th / 2f - 4f, 0xFFFFFFFF);
+        g.ui.add(id, l, t, r, b);
+    }
+
+    void mpCars(Canvas c) {
+        W.begin(c);
+        W.header(c, "COCHES Y REGLAS", false);
+        Match m = g.match;
+        Progress pr = g.prog;
+        int bal = pr.balanced ? 1 : 0;
+        for (int k = 0; k < 4; k++) P.text(c, STAT_TAG[k], 236f + k * 98f, 86f, 16f, STAT_COL[k], Paint.Align.LEFT);
+        for (int p = 0; p < m.players; p++) {
+            float t = 96f + p * 82f, b = t + 76f, mid = (t + b) / 2f;
+            int car = pr.localCar[p];
+            P.round(c, 14f, t, 706f, b, 16f, 0xFF1E2A3F);
+            P.circle(c, 42f, mid, 17f, Match.COLORS[p]);
+            P.text(c, String.valueOf(p + 1), 42f, mid, 22f, p == 3 ? 0xFF222222 : 0xFFFFFFFF, Paint.Align.CENTER);
+            arrow(c, Game.B_MPCAR + p * 2, 70f, t + 8f, 128f, b - 8f, false);
+            arrow(c, Game.B_MPCAR + p * 2 + 1, 642f, t + 8f, 700f, b - 8f, true);
+            c.save();
+            c.translate(184f, mid);
+            c.scale(1.7f, 1.7f);
+            P.car(c, 0f, 0f, 0f, Match.COLORS[p], g.prog.localCar[p], false);
+            c.restore();
+            P.textFit(c, Car.NAMES[car], 236f, t + 22f, 28f, 340f, 0xFFFFFFFF, Paint.Align.LEFT);
+            Car.Stats s = Car.local(car, pr.balanced);
+            float[] val = {s.vmax, s.accel, s.brake, s.grip};
+            for (int k = 0; k < 4; k++) {
+                float bx = 236f + k * 98f, by = t + 54f;
+                P.round(c, bx, by - 6f, bx + 88f, by + 6f, 6f, 0xFF2A3447);
+                float f = Math.max(0.05f, Math.min(1f, val[k] / STAT_MAX[bal][k]));
+                P.round(c, bx, by - 6f, bx + 88f * f, by + 6f, 6f, STAT_COL[k]);
+            }
+        }
+        W.toggle(c, Game.B_BAL, 14f, 424f, 706f, 490f, "Coches equilibrados",
+                 pr.balanced ? "Misma potencia, cada coche con su carácter" : "Cada coche con todas las mejoras: gana el mejor", pr.balanced);
+        for (int i = 0; i < Rules.COUNT; i++) {
+            float l = i % 2 == 0 ? 14f : 364f, t = 498f + (i / 2) * 60f;
+            miniToggle(c, Game.B_RULE + i, l, t, l + 342f, t + 54f, Rules.SHORT[i], Rules.on(pr.rules, 1 << i));
+        }
+        hud.button(c, Game.B_MPGO, 14f, 626f, 706f, 696f, "¡A CORRER!", 0xFF2E9E4A, 38f);
+        P.text(c, "Teclas 1 a " + m.players + ": cambiar coche · Enter: correr", 360f, 710f, 18f, 0xFF78909C, Paint.Align.CENTER);
         W.end(c);
     }
 
@@ -85,10 +162,18 @@ final class RaceScreens {
         P.ring(c, 360f, 250f, 190f + 10f * pulse, 14f, (col & 0x00FFFFFF) | 0x44000000);
         P.ring(c, 360f, 250f, 160f, 8f, (col & 0x00FFFFFF) | 0xAA000000);
         P.text(c, "TURNO DE", 360f, 120f, 30f, 0xFFD0D8E0, Paint.Align.CENTER);
-        P.shadowText(c, "JUGADOR " + (p + 1), 360f, 200f, 78f, 0xFFFFFFFF, Paint.Align.CENTER);
-        P.shadowText(c, Match.NAMES[p].toUpperCase(), 360f, 290f, 60f, col, Paint.Align.CENTER);
+        if (m.hasCustom(p)) {
+            String nm = m.name(p).toUpperCase();
+            float sz = 84f;
+            while (sz > 30f && P.textW(nm, sz) > 620f) sz -= 2f;
+            P.shadowText(c, nm, 360f, 200f, sz, 0xFFFFFFFF, Paint.Align.CENTER);
+            P.shadowText(c, "JUGADOR " + (p + 1) + " · " + Match.NAMES[p].toUpperCase(), 360f, 290f, 40f, col, Paint.Align.CENTER);
+        } else {
+            P.shadowText(c, "JUGADOR " + (p + 1), 360f, 200f, 78f, 0xFFFFFFFF, Paint.Align.CENTER);
+            P.shadowText(c, Match.NAMES[p].toUpperCase(), 360f, 290f, 60f, col, Paint.Align.CENTER);
+        }
         W.wrap(c, "Pasa el móvil a este jugador. ¡Los demás, sin mirar!", 360f, 400f, 560f, 28f, 36f, 0xFFFFFFFF, Paint.Align.CENTER);
-        P.text(c, "Sales en la casilla " + (m.slotOf(p) + 1) + " de " + m.players, 360f, 486f, 26f, 0xFFB0BEC5, Paint.Align.CENTER);
+        P.textFit(c, "Casilla " + (m.slotOf(p) + 1) + " de " + m.players + " · " + Car.NAMES[g.prog.localCar[p]], 360f, 486f, 26f, 640f, 0xFFB0BEC5, Paint.Align.CENTER);
         float dx0 = 360f - (m.players - 1) * 22f;
         for (int i = 0; i < m.players; i++) {
             boolean done = m.lines[i] != null;
