@@ -14,10 +14,38 @@ final class Tex {
 
     // colores del suelo (franja oscura, franja clara) y de la gravilla por tema: hierba, desierto, nieve, noche
     private static final int[][] GROUND = {
-        {0xFF2E7236, 0xFF3A8841}, {0xFFC4A064, 0xFFD0AC72}, {0xFFCBDAE6, 0xFFDCE8F2}, {0xFF15211B, 0xFF1B2B23}
+        {0xFF2E7236, 0xFF3A8841}, {0xFFC4A064, 0xFFD0AC72}, {0xFFCBDAE6, 0xFFDCE8F2}, {0xFF2A2E37, 0xFF2F333D}
     };
-    private static final int[] ASPHALT = {0xFF3D4048, 0xFF4B474A, 0xFF454B55, 0xFF2D3037};
-    private static final int[] GRAVEL = {0xFF9C9D90, 0xFFB8935A, 0xFFC6D4DE, 0xFF3B443F};
+    private static final int[] ASPHALT = {0xFF3D4048, 0xFF4B474A, 0xFF454B55, 0xFF383C45};
+    private static final int[] GRAVEL = {0xFF9C9D90, 0xFFB8935A, 0xFFC6D4DE, 0xFF4A3F3B};
+
+    private static Bitmap sideBmp;
+    private static BitmapShader sideShader;
+
+    /** Acera de la ciudad: losetas claras con juntas. */
+    static BitmapShader sidewalk() {
+        if (sideShader == null) {
+            int n = 128;
+            float[] low = noise(n, 4, 4, 211), fine = noise(n, 64, 64, 223);
+            Random r = new Random(19);
+            int[] px = new int[n * n];
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    int i = y * n + x;
+                    int tile = ((x / 16) * 7 + (y / 16) * 13) % 5;
+                    float k = 1f + (low[i] - 0.5f) * 0.10f + (fine[i] - 0.5f) * 0.08f + (tile - 2) * 0.012f + (r.nextFloat() - 0.5f) * 0.03f;
+                    int c = mul(0xFF878C95, k);
+                    if (x % 16 == 0 || y % 16 == 0) c = mul(c, 0.78f);
+                    else if (x % 16 == 1 || y % 16 == 1) c = mul(c, 1.07f);
+                    px[i] = c;
+                }
+            }
+            sideBmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+            sideBmp.setPixels(px, 0, n, 0, 0, n, n);
+            sideShader = new BitmapShader(sideBmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        }
+        return sideShader;
+    }
 
     private static final Bitmap[] ground = new Bitmap[4], asphalt = new Bitmap[4], gravel = new Bitmap[4];
     private static final BitmapShader[] gShader = new BitmapShader[4], aShader = new BitmapShader[4], rShader = new BitmapShader[4];
@@ -95,7 +123,7 @@ final class Tex {
         Random r = new Random(77 + th);
         int[] px = new int[n * n];
         for (int y = 0; y < n; y++) {
-            boolean light = ((y / 32) & 1) == 1;                             // franjas de corte (hierba) / surcos
+            boolean light = th != 3 && ((y / 32) & 1) == 1;                             // franjas de corte (hierba) / surcos
             int base = light ? GROUND[th][1] : GROUND[th][0];
             for (int x = 0; x < n; x++) {
                 int i = y * n + x;
@@ -104,7 +132,12 @@ final class Tex {
                 int c = mul(base, k);
                 if (th == 0 && fine[i] > 0.78f) c = mul(c, 1.08f);              // briznas claras
                 if (th == 2 && r.nextInt(500) == 0) c = 0xFFFFFFFF;             // destellos
-                if (th == 3 && low[i] > 0.62f) c = mix(c, 0xFF1D3B33, 0.25f);   // charcos de luz de luna
+                if (th == 3) {                                                  // adoquines de la ciudad
+                    int tile = ((x / 32) * 11 + (y / 32) * 5) % 4;
+                    c = mul(c, 0.97f + 0.02f * tile);
+                    if (x % 32 == 0 || y % 32 == 0) c = mul(c, 0.80f);
+                    if (low[i] > 0.64f) c = mix(c, 0xFF2D3340, 0.35f);          // manchas de humedad
+                }
                 px[i] = c;
             }
         }

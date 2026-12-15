@@ -226,10 +226,12 @@ final class Hud {
         P.arrow(c, 38f, 35f, 26f, false, 0xFFFFFFFF);
         g.ui.add(Game.B_BACK, 6f, 4f, 72f, 66f);
 
+        boolean timed = g.mp && g.drawLimit > 0f;
+        float pillL = sw - 168f - 8f - 108f;
         if (g.mp) {
             int p = g.match.current;
             P.circle(c, 96f, 26f, 11f, Match.COLORS[p]);
-            P.text(c, "Jugador " + (p + 1) + " · " + g.match.name(p), 116f, 26f, 28f, 0xFFFFFFFF, Paint.Align.LEFT);
+            P.textFit(c, "Jugador " + (p + 1) + " · " + g.match.name(p), 116f, 26f, 28f, (timed ? pillL : sw - 176f) - 124f, 0xFFFFFFFF, Paint.Align.LEFT);
             P.text(c, "Sales en la casilla " + (g.match.slotOf(p) + 1) + " de " + g.match.players, 84f, 53f, 21f, 0xFFB0BEC5, Paint.Align.LEFT);
         } else {
             P.text(c, g.track.name, 84f, 26f, 30f, 0xFFFFFFFF, Paint.Align.LEFT);
@@ -249,6 +251,8 @@ final class Hud {
         button(c, Game.B_GO, sw * 0.5f - bw * 0.5f, sh - 88f, sw * 0.5f + bw * 0.5f, sh - 14f,
                ok ? go : (hasStroke ? "Cierra la vuelta" : "Dibuja la vuelta"), ok ? 0xFF2E9E4A : 0xFF455A64, 32f);
 
+        if (timed) drawClock(c, sw, pillL);
+
         // ayuda inicial: anillo en el coche
         if (d != null && d.n <= 1 && !g.stroking) {
             float scx = g.dx(g.scene.screenX(d.startX(), d.startY())), scy = g.dy(g.scene.screenY(d.startX(), d.startY()));
@@ -261,6 +265,35 @@ final class Hud {
             float mw = Math.min(sw - 40f, P.textW(g.msg, 26f) + 44f);
             P.round(c, sw * 0.5f - mw * 0.5f, sh * 0.5f - 34f, sw * 0.5f + mw * 0.5f, sh * 0.5f + 34f, 18f, ((int) (230f * a) << 24) | 0x1A2438);
             P.textFit(c, g.msg, sw * 0.5f, sh * 0.5f, 26f, mw - 24f, ((int) (255f * a) << 24) | 0xFFFFFF, Paint.Align.CENTER);
+        }
+    }
+
+    /** Reloj de dibujo del modo local: pastilla con los segundos y barra que se acorta bajo la cabecera. */
+    private void drawClock(Canvas c, float sw, float pillL) {
+        float frac = Math.max(0f, Math.min(1f, g.drawT / g.drawLimit));
+        boolean up = g.timeUpT > 0f;
+        boolean urgent = !up && g.drawT <= 5f;
+        int col = frac > 0.5f ? 0xFF69F0AE : (frac > 0.25f ? 0xFFFFCA28 : 0xFFFF5252);
+        boolean blink = urgent && ((int) (g.clock * 5f) & 1) == 0;
+        P.round(c, pillL, 10f, pillL + 108f, 60f, 15f, blink ? 0xFF7F1D1D : 0xFF263238);
+        P.roundLine(c, pillL, 10f, pillL + 108f, 60f, 15f, 2.5f, col);
+        float ix = pillL + 25f, iy = 35f;
+        P.ring(c, ix, iy, 12f, 3f, col);
+        P.line(c, ix, iy, ix, iy - 8f, 2.6f, col);
+        P.line(c, ix, iy, ix + 6f, iy + 3f, 2.6f, col);
+        P.rect(c, ix - 3f, 18f, ix + 3f, 21f, col);
+        int secs = up ? 0 : (int) Math.ceil(g.drawT);
+        P.text(c, secs + " s", pillL + 70f, 36f, 30f, 0xFFFFFFFF, Paint.Align.CENTER);
+        P.rect(c, 0f, 70f, sw, 77f, 0x77000000);
+        P.rect(c, 0f, 70f, sw * frac, 77f, col);
+        if (up) {
+            float cy = g.SH * 0.5f;
+            P.rect(c, 0f, cy - 92f, sw, cy + 76f, 0xC4000000);
+            float size = Math.min(58f, 58f * (sw - 40f) / Math.max(1f, P.titleW("¡SE ACABÓ EL TIEMPO!", 58f)));
+            P.title(c, "¡SE ACABÓ EL TIEMPO!", sw * 0.5f, cy - 36f, size, 0xFFFF5252, Paint.Align.CENTER);
+            P.textFit(c, g.timeUpAuto ? "El piloto automático termina tu vuelta" : "Se queda tu vuelta tal como la dibujaste",
+                      sw * 0.5f, cy + 24f, 26f, sw - 40f, 0xFFFFFFFF, Paint.Align.CENTER);
+            if (g.timeUpAuto) P.textFit(c, "(va un poco más lento)", sw * 0.5f, cy + 54f, 20f, sw - 40f, 0xFFB0BEC5, Paint.Align.CENTER);
         }
     }
 

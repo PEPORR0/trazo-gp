@@ -22,6 +22,7 @@ final class Scene {
     private TrackArt.Baked baked;
     private Track bakeTrack, camTrack;
     private int bakeW = -1, bakeH = -1, camLayout = -1;
+    private final Urban urban = new Urban();
     private final Paint groundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bakePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -237,12 +238,23 @@ final class Scene {
         Painter P = g.P;
         int th = t.theme, n = t.decX.length;
         for (int pass = 0; pass < 2; pass++) {
+            if (pass == 0) urban.shadows(c, t, vis); else urban.draw(c, t, vis, cam.cx, cam.cy, cam.s, g.clock);
             for (int i = 0; i < n; i++) {
                 float x = t.decX[i], y = t.decY[i], r = t.decR[i];
                 if (x + r + 50f < vis[0] || x - r - 50f > vis[2] || y + r + 50f < vis[1] || y - r - 50f > vis[3]) continue;
                 int k = t.decK[i];
+                boolean palm = k == 0 && (th == 1 || th == 3);
                 if (pass == 0) {
-                    P.circle(c, x + r * 0.42f, y + r * 0.52f, k == 0 ? r : r * 0.85f, th == 3 ? 0x44000000 : 0x38000000);
+                    if (palm) urban.palm(c, x + r * 0.95f, y + r * 1.15f, r * 1.3f, i * 0.7f, 0x2C000000, 0x00000000);
+                    else P.circle(c, x + r * 0.42f, y + r * 0.52f, k == 0 ? r : r * 0.85f, th == 3 ? 0x44000000 : 0x38000000);
+                    continue;
+                }
+                if (palm) {
+                    lean(x, y, 0.085f, r * 2.2f);
+                    float px2 = x + leanX, py2 = y + leanY;
+                    P.line(c, x, y, px2, py2, 3.4f, 0xFF4E3922);
+                    P.line(c, x, y, px2, py2, 1.5f, 0xFF8A6A44);
+                    urban.palm(c, px2, py2, r * 1.4f, i * 0.7f, th == 3 ? 0xFF11592F : 0xFF2E7D32, th == 3 ? 0xFF35B05C : 0xFF69B84F);
                     continue;
                 }
                 float f = k == 0 ? 0.045f : (k == 1 ? 0.018f : 0.026f);

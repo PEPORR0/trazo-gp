@@ -248,6 +248,11 @@ final class Input {
             g.match.lapsIdx = id - Game.B_LAPS;
             return;
         }
+        if (id >= Game.B_TIME && id < Game.B_TIME + Progress.DRAW_TIMES.length) {
+            p.drawTime = Progress.DRAW_TIMES[id - Game.B_TIME];
+            g.host.save();
+            return;
+        }
         switch (id) {
             case Game.B_BACK:
                 back();
@@ -274,10 +279,11 @@ final class Input {
                 if (g.state == Game.S_HELP) g.state = g.helpFrom; else g.goMenu();
                 break;
             case Game.B_CLEAR:
+                if (g.timeUpT > 0f) break;
                 g.clearStroke();
                 break;
             case Game.B_GO:
-                if (g.state != Game.S_DRAW) break;
+                if (g.state != Game.S_DRAW || g.timeUpT > 0f) break;
                 if (g.line == null) {
                     g.toast(g.drawing != null && g.drawing.n > 1 ? "Sigue hasta cerrar la vuelta en la meta" : "Toca tu coche y dibuja una vuelta completa");
                     g.host.sfx(Game.SFX_ERROR);

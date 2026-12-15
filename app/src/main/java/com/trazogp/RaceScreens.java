@@ -22,11 +22,15 @@ final class RaceScreens {
     // ------------------------------------------------------------------ preparacion del modo local
 
     private void choice(Canvas c, int id, float l, float t, float r, float b, String label, boolean sel) {
+        choice(c, id, l, t, r, b, label, sel, 40f);
+    }
+
+    private void choice(Canvas c, int id, float l, float t, float r, float b, String label, boolean sel, float size) {
         boolean pr = g.ui.pressed == id;
         P.round(c, l, t + 3f, r, b + 3f, 16f, 0x40000000);
         P.round(c, l, t, r, b, 16f, sel ? 0xFF1E88E5 : (pr ? 0xFF3A4A66 : 0xFF2A3447));
         if (sel) P.roundLine(c, l, t, r, b, 16f, 3f, 0xFF90CAF9);
-        P.text(c, label, (l + r) / 2f, (t + b) / 2f, 40f, 0xFFFFFFFF, Paint.Align.CENTER);
+        P.textFit(c, label, (l + r) / 2f, (t + b) / 2f, size, r - l - 16f, 0xFFFFFFFF, Paint.Align.CENTER);
         g.ui.add(id, l, t, r, b);
     }
 
@@ -57,19 +61,26 @@ final class RaceScreens {
             choice(c, Game.B_LAPS + i, l, 276f, l + 160f, 330f, String.valueOf(Match.LAPS[i]), m.lapsIdx == i);
         }
 
-        P.text(c, "Circuito", 24f, 360f, 25f, 0xFFB0BEC5, Paint.Align.LEFT);
+        P.text(c, "Tiempo para dibujar la vuelta", 24f, 356f, 25f, 0xFFB0BEC5, Paint.Align.LEFT);
+        for (int i = 0; i < Progress.DRAW_TIMES.length; i++) {
+            float l = 20f + i * 171f;
+            int tv = Progress.DRAW_TIMES[i];
+            choice(c, Game.B_TIME + i, l, 370f, l + 160f, 420f, tv == 0 ? "Sin límite" : tv + " s", g.prog.drawTime == tv, 34f);
+        }
+
+        P.text(c, "Circuito", 24f, 446f, 25f, 0xFFB0BEC5, Paint.Align.LEFT);
         Track t = Tracks.get(m.trackIdx);
         boolean prp = g.ui.pressed == Game.B_PICK;
-        W.panel(c, 104f, 374f, 616f, 566f, prp ? 0xFF2B3A55 : 0xFF1E2A3F);
-        g.ui.add(Game.B_PICK, 104f, 374f, 616f, 566f);
-        P.mini(c, t, 140f, 394f, 580f, 504f, THEME_LINE[t.theme], 8f);
-        P.textFit(c, t.name, 360f, 532f, 34f, 400f, 0xFFFFFFFF, Paint.Align.CENTER);
-        if (t.fast) P.bolt(c, 600f - 0f, 532f, 26f, 0xFFFFD54F);
-        P.text(c, "Toca para elegir · " + (m.trackIdx + 1) + " / " + Tracks.COUNT, 124f, 392f, 18f, 0xFF78909C, Paint.Align.LEFT);
-        arrow(c, Game.B_TR_PREV, 20f, 420f, 92f, 520f, false);
-        arrow(c, Game.B_TR_NEXT, 628f, 420f, 700f, 520f, true);
+        W.panel(c, 104f, 460f, 616f, 570f, prp ? 0xFF2B3A55 : 0xFF1E2A3F);
+        g.ui.add(Game.B_PICK, 104f, 460f, 616f, 570f);
+        P.mini(c, t, 118f, 468f, 238f, 562f, THEME_LINE[t.theme], 6f);
+        P.textFit(c, t.name, 252f, 500f, 32f, t.fast ? 310f : 350f, 0xFFFFFFFF, Paint.Align.LEFT);
+        if (t.fast) P.bolt(c, 590f, 500f, 24f, 0xFFFFD54F);
+        P.text(c, "Toca para elegir · " + (m.trackIdx + 1) + " / " + Tracks.COUNT, 252f, 542f, 19f, 0xFF78909C, Paint.Align.LEFT);
+        arrow(c, Game.B_TR_PREV, 20f, 470f, 92f, 560f, false);
+        arrow(c, Game.B_TR_NEXT, 628f, 470f, 700f, 560f, true);
 
-        hud.button(c, Game.B_START, 20f, 590f, 700f, 664f, "SIGUIENTE: COCHES Y REGLAS", 0xFF2E9E4A, 34f);
+        hud.button(c, Game.B_START, 20f, 592f, 700f, 664f, "SIGUIENTE: COCHES Y REGLAS", 0xFF2E9E4A, 34f);
         P.text(c, "Todo desbloqueado. Se dibuja por turnos, en secreto.", 360f, 696f, 21f, 0xFF90A4AE, Paint.Align.CENTER);
         W.end(c);
     }
@@ -122,7 +133,8 @@ final class RaceScreens {
             c.scale(1.7f, 1.7f);
             P.car(c, 0f, 0f, 0f, Match.COLORS[p], g.prog.localCar[p], false);
             c.restore();
-            P.textFit(c, Car.NAMES[car], 236f, t + 22f, 28f, 340f, 0xFFFFFFFF, Paint.Align.LEFT);
+            P.textFit(c, Car.NAMES[car], 236f, t + 20f, 27f, 138f, 0xFFFFFFFF, Paint.Align.LEFT);
+            P.textFit(c, Car.TAG[car], 384f, t + 21f, 17f, 250f, 0xFFB0BEC5, Paint.Align.LEFT);
             Car.Stats s = Car.local(car, pr.balanced);
             float[] val = {s.vmax, s.accel, s.brake, s.grip};
             for (int k = 0; k < 4; k++) {
@@ -181,7 +193,7 @@ final class RaceScreens {
             if (i == p) P.ring(c, dx0 + i * 44f, 530f, 18f, 3f, 0xFFFFFFFF);
         }
         hud.button(c, Game.B_READY, 120f, 566f, 600f, 666f, "LISTO, DIBUJAR", col, 40f);
-        P.text(c, "Enter o Espacio", 360f, 694f, 20f, 0xFF90A4AE, Paint.Align.CENTER);
+        P.text(c, g.prog.drawTime > 0 ? "Tendrás " + g.prog.drawTime + " s para dibujar · Enter o Espacio" : "Enter o Espacio", 360f, 694f, 20f, 0xFF90A4AE, Paint.Align.CENTER);
         W.end(c);
     }
 

@@ -131,6 +131,14 @@ final class TrackArt {
         p.setStrokeCap(Paint.Cap.BUTT);
         Path center = ring(t, 0f);
 
+        if (th == 3) {                                                  // acera de la ciudad, por fuera del muro
+            float o = L + 15.5f;
+            stroke(c, p, center, 2f * (o + 31f), 0xFF2C3037);
+            strokeTex(c, p, center, 2f * (o + 28f), Tex.sidewalk());
+            stroke(c, p, center, 2f * (o + 28f), 0x1A0A0E18);
+            stroke(c, p, center, 2f * (o + 6f), 0x20000000);
+        }
+
         // sombra del muro sobre el suelo
         c.save();
         c.translate(5f, 8f);
@@ -184,6 +192,8 @@ final class TrackArt {
             p.setStrokeCap(Paint.Cap.BUTT);
         }
         dashed(c, p, center, 2f * hw - 4f, 0x1C000000, 1.6f, 148f, 0f);  // juntas del asfalto
+        skids(c, p, t, k);
+        zebras(c, p, t);
         Path el = ring(t, hw - 5f), er = ring(t, -(hw - 5f));
         stroke(c, p, el, 2.6f, 0xC8F2F2F2);
         stroke(c, p, er, 2.6f, 0xC8F2F2F2);
@@ -221,11 +231,136 @@ final class TrackArt {
         if (th == 3) {                                                  // charcos de luz de las farolas
             p.setStyle(Paint.Style.FILL);
             for (int i = 0; i < t.lampX.length; i++) {
-                p.setShader(new RadialGradient(t.lampX[i], t.lampY[i], 150f, 0x66FFD98A, 0x00FFD98A, Shader.TileMode.CLAMP));
-                c.drawCircle(t.lampX[i], t.lampY[i], 150f, p);
+                p.setShader(new RadialGradient(t.lampX[i], t.lampY[i], 190f, 0x80FFD98A, 0x00FFD98A, Shader.TileMode.CLAMP));
+                c.drawCircle(t.lampX[i], t.lampY[i], 190f, p);
             }
             p.setShader(null);
         }
+    }
+
+    /** Marcas de neumaticos gordas: derrapes en las curvas fuertes y "donuts" en alguna recta. */
+    private static void skids(Canvas c, Paint p, Track t, float[] k) {
+        Random r = new Random(t.seed * 7L + 3L);
+        float hw = t.halfW;
+        float thr = 1f / (11f * hw);
+        int n = t.n, minSep = Math.round(300f / Track.DS), skipStart = Math.round(130f / Track.DS);
+        int[] picked = new int[10];
+        int cnt = 0;
+        for (int pass = 0; pass < 10; pass++) {
+            int best = -1;
+            float bk = thr;
+            for (int i = 0; i < n; i += 2) {
+                float a = Math.abs(k[i]);
+                if (a <= bk) continue;
+                int di = Math.abs(i - t.startIdx);
+                di = Math.min(di, n - di);
+                if (di < skipStart) continue;
+                boolean ok = true;
+                for (int q = 0; q < cnt; q++) {
+                    int dd = Math.abs(i - picked[q]);
+                    if (Math.min(dd, n - dd) < minSep) { ok = false; break; }
+                }
+                if (!ok) continue;
+                bk = a;
+                best = i;
+            }
+            if (best < 0) break;
+            picked[cnt++] = best;
+        }
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        for (int q = 0; q < cnt; q++) {
+            int i0 = picked[q];
+            float outSide = k[i0] > 0f ? -1f : 1f;
+            int len = Math.round(150f / Track.DS);
+            int marks = 2 + r.nextInt(2);
+            for (int m = 0; m < marks; m++) {
+                float amp = hw * (0.30f + 0.20f * m + 0.1f * r.nextFloat());
+                float base = hw * (0.04f + 0.1f * r.nextFloat());
+                int a0 = i0 - len / 2 - r.nextInt(8), a1 = i0 + len / 2 + r.nextInt(8);
+                Path path = new Path();
+                for (int i = a0; i <= a1; i++) {
+                    float u = (i - a0) / (float) (a1 - a0);
+                    float off = outSide * (base + amp * (float) Math.sin(Math.PI * u));
+                    int ii = PathUtil.wrap(i, n);
+                    float x = t.cx[ii] + t.nx[ii] * off, y = t.cy[ii] + t.ny[ii] * off;
+                    if (i == a0) path.moveTo(x, y); else path.lineTo(x, y);
+                }
+                stroke(c, p, path, 14f, 0x12000000);
+                stroke(c, p, path, 4.6f + r.nextFloat() * 1.8f, 0x58000000);
+            }
+        }
+        // donuts: elipses a medio cerrar en un par de rectas
+        float[] kk = PathUtil.curvature(t.cx, t.cy, n, 6);
+        int win = Math.round(60f / Track.DS);
+        int[] dn = new int[2];
+        int dc = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            int best = -1;
+            float bs = Float.MAX_VALUE;
+            for (int i = 0; i < n; i += 3) {
+                int di = Math.abs(i - t.startIdx);
+                di = Math.min(di, n - di);
+                if (di < Math.round(260f / Track.DS)) continue;
+                boolean far = true;
+                for (int q = 0; q < dc; q++) {
+                    int dd = Math.abs(i - dn[q]);
+                    if (Math.min(dd, n - dd) < Math.round(420f / Track.DS)) { far = false; break; }
+                }
+                for (int zi : t.zebraIdx) {
+                    int dd = Math.abs(i - zi);
+                    if (Math.min(dd, n - dd) < Math.round(160f / Track.DS)) { far = false; break; }
+                }
+                if (!far) continue;
+                float sc = 0f;
+                for (int j = -win; j <= win; j += 3) sc += Math.abs(kk[PathUtil.wrap(i + j, n)]);
+                if (sc < bs) { bs = sc; best = i; }
+            }
+            if (best < 0) break;
+            dn[dc++] = best;
+        }
+        for (int q = 0; q < dc; q++) {
+            int i = dn[q];
+            float side = (q & 1) == 0 ? 0.28f : -0.28f;
+            float x0 = t.cx[i] + t.nx[i] * hw * side, y0 = t.cy[i] + t.ny[i] * hw * side;
+            float rot = (float) Math.atan2(t.ty[i], t.tx[i]) + (r.nextFloat() - 0.5f) * 0.6f;
+            float cr = (float) Math.cos(rot), sr = (float) Math.sin(rot);
+            for (int m = 0; m < 3; m++) {
+                float rx = 30f - m * 6f + r.nextFloat() * 4f, ry = 13f - m * 2.4f;
+                float a = r.nextFloat() * 6.28f, sweep = 3.6f + r.nextFloat() * 2.0f;
+                Path path = new Path();
+                for (int s = 0; s <= 28; s++) {
+                    float ang = a + sweep * s / 28f;
+                    float ex = rx * (float) Math.cos(ang) + m * 2f, ey = ry * (float) Math.sin(ang) + m * 1.5f;
+                    float x = x0 + ex * cr - ey * sr, y = y0 + ex * sr + ey * cr;
+                    if (s == 0) path.moveTo(x, y); else path.lineTo(x, y);
+                }
+                stroke(c, p, path, 12f, 0x10000000);
+                stroke(c, p, path, 4.2f, 0x52000000);
+            }
+        }
+        p.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    /** Pasos de cebra de la ciudad: franjas paralelas a la marcha, con lineas de detencion. */
+    private static void zebras(Canvas c, Paint p, Track t) {
+        if (t.zebraIdx.length == 0) return;
+        float hw = t.halfW;
+        p.setStyle(Paint.Style.FILL);
+        for (int zi : t.zebraIdx) {
+            c.save();
+            c.translate(t.cx[zi], t.cy[zi]);
+            c.rotate((float) Math.toDegrees(Math.atan2(t.ty[zi], t.tx[zi])));
+            p.setColor(0xDDF2F2F2);
+            for (float y = -(hw - 11f); y <= hw - 10f; y += 12f) c.drawRect(-14f, y - 3.6f, 14f, y + 3.6f, p);
+            c.drawRect(-22f, -(hw - 6f), -19f, hw - 6f, p);
+            c.drawRect(19f, -(hw - 6f), 22f, hw - 6f, p);
+            p.setColor(0x24000000);
+            for (float y = -(hw - 11f); y <= hw - 10f; y += 12f) c.drawRect(-14f, y + 3.6f, 14f, y + 5f, p);
+            c.restore();
+        }
+        p.setStyle(Paint.Style.STROKE);
     }
 
     /** Grada vista desde arriba: sombra, graderio con publico y techo a rayas. */

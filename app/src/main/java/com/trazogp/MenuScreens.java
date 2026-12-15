@@ -185,12 +185,17 @@ final class MenuScreens {
         arrowBtn(c, Game.B_CAR_PREV, 24f, 130f, 92f, 220f, false);
         arrowBtn(c, Game.B_CAR_NEXT, 628f, 130f, 696f, 220f, true);
         c.save();
-        c.translate(360f, 156f);
-        c.scale(3.8f, 3.8f);
+        c.translate(360f, 148f);
+        c.scale(3.7f, 3.7f);
         P.car(c, 0f, 0f, -0.2f + 0.03f * (float) Math.sin(g.clock * 1.6f), Car.COLORS[car], car, false);
         c.restore();
-        P.text(c, Car.NAMES[car], 360f, 236f, 40f, 0xFFFFFFFF, Paint.Align.CENTER);
-        P.text(c, Car.BLURB[car], 360f, 272f, 23f, 0xFFB0BEC5, Paint.Align.CENTER);
+        P.text(c, Car.NAMES[car], 360f, 214f, 40f, 0xFFFFFFFF, Paint.Align.CENTER);
+        P.textFit(c, Car.BLURB[car], 360f, 246f, 23f, 650f, 0xFFB0BEC5, Paint.Align.CENTER);
+        int[] tr = Car.traits(car);
+        String good = tr[0] >= 0 ? "Fuerte: " + Car.STAT_WORDS[tr[0]] : "Muy equilibrado";
+        String bad = tr[1] >= 0 ? "Flojo: " + Car.STAT_WORDS[tr[1]] : "Sin puntos débiles";
+        P.textFit(c, good, 220f, 276f, 21f, 300f, 0xFF81C784, Paint.Align.CENTER);
+        P.textFit(c, bad, 500f, 276f, 21f, 300f, tr[1] >= 0 ? 0xFFE57373 : 0xFF81C784, Paint.Align.CENTER);
         if (owned) {
             boolean sel = p.selected == car;
             P.round(c, 560f, 88f, 696f, 118f, 15f, sel ? 0xFF2E9E4A : 0xFF37474F);
@@ -278,7 +283,7 @@ final class MenuScreens {
         hud.button(c, Game.B_RULES, 20f, 396f, 700f, 454f, nr > 0 ? "REGLAS EXTRA  ·  " + nr + " activas" : "REGLAS EXTRA", 0xFF6A1B9A, 28f);
         hud.button(c, Game.B_HELP, 20f, 464f, 700f, 522f, "CÓMO SE JUEGA", 0xFF1E88E5, 28f);
         hud.button(c, Game.B_RESET, 20f, 532f, 700f, 590f, "BORRAR PROGRESO", 0xFF8E2A2A, 26f);
-        P.text(c, "Trazo GP · versión 1.1", 360f, 628f, 21f, 0xFF607D8B, Paint.Align.CENTER);
+        P.text(c, "Trazo GP · versión 1.2", 360f, 628f, 21f, 0xFF607D8B, Paint.Align.CENTER);
         P.text(c, "Tus monedas, coches y estrellas se guardan en este teléfono", 360f, 662f, 20f, 0xFF607D8B, Paint.Align.CENTER);
         W.end(c);
         if (g.confirmReset) confirm(c);

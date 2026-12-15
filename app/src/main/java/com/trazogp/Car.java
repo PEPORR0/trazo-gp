@@ -39,6 +39,37 @@ final class Car {
         "Récord de velocidad punta.",
         "El mejor coche del juego."
     };
+    /** Descripcion muy corta (una linea) para las listas del modo local. */
+    static final String[] TAG = {
+        "Equilibrado y fácil de llevar",
+        "Potente, pero derrapa",
+        "Se pega en las curvas",
+        "Rey de las rectas",
+        "Completo y muy estable",
+        "Arranque brutal",
+        "Veloz en rectas largas",
+        "Curvas y frenadas de lujo",
+        "Potencia pura",
+        "Élite muy equilibrada",
+        "Velocidad punta récord",
+        "El mejor de todos"
+    };
+    static final String[] STAT_WORDS = {"velocidad", "aceleración", "frenos", "agarre"};
+
+    /** Caracter del coche: prestacion donde mas destaca (0) y donde mas flojea (1), o -1 si ninguna (forma, no potencia total). */
+    static int[] traits(int car) {
+        float[] avg = new float[4], r = new float[4];
+        for (int c = 0; c < COUNT; c++) for (int k = 0; k < 4; k++) avg[k] += BASE[c][k] / COUNT;
+        float mean = 0f;
+        for (int k = 0; k < 4; k++) { r[k] = BASE[car][k] / avg[k]; mean += r[k] / 4f; }
+        int bi = 0, wi = 0;
+        for (int k = 1; k < 4; k++) {
+            if (r[k] > r[bi]) bi = k;
+            if (r[k] < r[wi]) wi = k;
+        }
+        return new int[] {r[bi] / mean > 1.035f ? bi : -1, r[wi] / mean < 0.95f ? wi : -1};
+    }
+
     static final int[] COLORS = {0xFFE53935, 0xFFFB8C00, 0xFF1E88E5, 0xFF8E24AA, 0xFF00ACC1, 0xFFC0CA33, 0xFF00897B, 0xFFD81B60,
         0xFFFF6F00, 0xFF3949AB, 0xFFB71C1C, 0xFFB0BEC5};
     static final int[] PRICE = {0, 800, 1200, 2200, 4000, 4400, 5400, 6600, 8000, 10000, 12500, 16000};

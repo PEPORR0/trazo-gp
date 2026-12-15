@@ -18,7 +18,7 @@ final class Game {
         B_SND = 50, B_VIB = 51, B_AUTO = 52, B_RESET = 53, B_RESET_YES = 54, B_RESET_NO = 55,
         B_PLAYERS = 60, B_LAPS = 64, B_TR_PREV = 70, B_TR_NEXT = 71, B_START = 72,
         B_READY = 80, B_REMATCH = 81, B_OTHER = 82, B_TRACK = 100,
-        B_RULE = 200, B_MPCAR = 240, B_PAGE = 250, B_PICK = 260, B_MPGO = 261, B_BAL = 262, B_RULES = 263, B_CAM = 264, B_NAME = 270;
+        B_RULE = 200, B_MPCAR = 240, B_PAGE = 250, B_PICK = 260, B_MPGO = 261, B_BAL = 262, B_RULES = 263, B_CAM = 264, B_NAME = 270, B_TIME = 275;
 
     // ---- teclas (las traduce GameView)
     static final int K_ENTER = 1, K_SPACE = 2, K_DEL = 3, K_T = 5, K_C = 6, K_G = 7,
@@ -67,6 +67,10 @@ final class Game {
     Drawing drawing;
     Line line;
     boolean stroking;
+    float drawT, drawLimit;         // reloj para dibujar (modo local): segundos que quedan / total (0 = sin limite)
+    float timeUpT;                  // >0: se acabo el tiempo, se muestra el aviso antes de pasar al siguiente
+    boolean timeUpAuto;             // el piloto automatico termino la vuelta
+    private int tickSec = -1;
     String msg;
     float msgT;
     Race race;
@@ -204,6 +208,9 @@ final class Game {
         drawing = new Drawing(track, Race.PLAYER);
         line = null;
         stroking = false;
+        drawLimit = 0f;
+        drawT = 0f;
+        timeUpT = 0f;
         msg = null;
         msgT = 0f;
         paused = false;
@@ -227,9 +234,56 @@ final class Game {
         drawing = new Drawing(track, match.slotOf(p));
         line = null;
         stroking = false;
+        drawLimit = prog.drawTime;
+        drawT = drawLimit;
+        timeUpT = 0f;
+        timeUpAuto = false;
+        tickSec = -1;
         msg = null;
         msgT = 0f;
         state = S_DRAW;
+    }
+
+    /** Reloj del jugador de turno: avisa al final y, si se agota, acepta su vuelta o la termina el piloto automatico. */
+    private void updateDrawClock(float dt) {
+        if (!mp || drawLimit <= 0f || drawing == null) return;
+        if (timeUpT > 0f) {
+            timeUpT -= dt;
+            if (timeUpT <= 0f) { timeUpT = 0f; confirmMpLinePublic(); }
+            return;
+        }
+        drawT -= dt;
+        if (drawT > 0f) {
+            int sec = (int) Math.ceil(drawT);
+            if (sec <= 5 && sec != tickSec) { tickSec = sec; host.sfx(SFX_BEEP); }
+            return;
+        }
+        timeUp();
+    }
+
+    /** Se acabo el tiempo: si la vuelta ya estaba cerrada se acepta; si no, el piloto automatico la completa. */
+    void timeUp() {
+        drawT = 0f;
+        stroking = false;
+        timeUpAuto = false;
+        if (line == null) {
+            boolean ok = drawing.n >= 8 && !drawing.tooLong && (drawing.complete || drawing.closable());
+            if (ok) line = makeLine(drawing, false);
+            if (line == null) {                                   // vuelta incompleta o no valida
+                if (!ok) { drawing.autoComplete(); } else { drawing.reset(); drawing.autoComplete(); }
+                timeUpAuto = true;
+                line = makeLine(drawing, true);
+                if (line == null) {                               // ultimo recurso: la linea central entera
+                    drawing.reset();
+                    drawing.autoComplete();
+                    line = makeLine(drawing, true);
+                }
+                if (line == null) line = Line.build(track, track.cx, track.cy, track.n, mpStats(match.current).scaled(0.92f, 0.92f));
+            }
+        }
+        timeUpT = 1.6f;
+        host.sfx(SFX_ERROR);
+        host.haptic(1);
     }
 
     void confirmMpLinePublic() {
@@ -307,7 +361,7 @@ final class Game {
     // ------------------------------------------------------------------ dibujo a mano
 
     void strokeDown(float px, float py) {
-        if (drawing == null || state != S_DRAW || drawing.complete) return;
+        if (drawing == null || state != S_DRAW || drawing.complete || timeUpT > 0f) return;
         float wx = scene.worldX(px, py), wy = scene.worldY(px, py);
         float rad = 80f * u / scene.scale();
         if (!drawing.nearEnd(wx, wy, rad)) return;
@@ -357,11 +411,18 @@ final class Game {
         if (drawing.complete || drawing.closable()) buildLine();
     }
 
-    private void buildLine() {
-        float[][] raw = drawing.closedRaw();
+    /** Construye la linea de carrera a partir de un trazo (con el piloto automatico las prestaciones bajan un 8 %). */
+    private Line makeLine(Drawing d, boolean auto) {
+        float[][] raw = d.closedRaw();
         Car.Stats cs = mp ? mpStats(match.current) : wetIf(prog.stats());
+        if (auto) cs = cs.scaled(0.92f, 0.92f);
         Line l = Line.build(track, raw[0], raw[1], raw[0].length, cs);
-        if (l == null || !l.valid) {
+        return (l == null || !l.valid) ? null : l;
+    }
+
+    private void buildLine() {
+        Line l = makeLine(drawing, false);
+        if (l == null) {
             toast("Trazo no válido: da una vuelta por el asfalto");
             host.sfx(SFX_ERROR);
             drawing.reset();
@@ -405,6 +466,9 @@ final class Game {
                     scene.effects(race);
                     scene.follow(race, Scene.F_NONE, dt, 1.2f);
                 }
+                break;
+            case S_DRAW:
+                updateDrawClock(dt);
                 break;
             default:
                 break;

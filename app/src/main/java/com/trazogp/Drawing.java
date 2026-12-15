@@ -75,6 +75,28 @@ final class Drawing {
         return true;
     }
 
+    /**
+     * Piloto automatico: termina la vuelta siguiendo la linea central desde donde se dejo el trazo
+     * (enlaza con suavidad). Se usa cuando se agota el tiempo para dibujar.
+     */
+    void autoComplete() {
+        if (tooLong) reset();
+        if (complete) return;
+        int si = track.project(x[n - 1], y[n - 1], hint, 60, out);
+        float off0 = out[0];
+        float lim = track.halfW - 14f;
+        off0 = Math.max(-lim, Math.min(lim, off0));
+        float blend = 170f;
+        int guard = (int) (track.length / Track.DS) + 20;
+        for (int k = 2; k < guard && !complete; k += 2) {
+            int i = track.wrapIdx(si + k);
+            float f = Math.min(1f, k * Track.DS / blend);
+            f = f * f * (3f - 2f * f);
+            float w = off0 * (1f - f);
+            if (!add(track.cx[i] + track.nx[i] * w, track.cy[i] + track.ny[i] * w) && n >= MAX_POINTS) break;
+        }
+    }
+
     /** Se puede cerrar y correr (vuelta casi completa)? */
     boolean closable() {
         return n > 20 && !tooLong && prog >= track.length - 130f;

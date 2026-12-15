@@ -48,6 +48,7 @@ final class Tracks {
         int id = ORDER[i];
         Track t = id < 100 ? makeOld(id, i) : makeNew(id - 100, i);
         if (id == 0) t.fast = true;
+        t.decorate();
         return t;
     }
 

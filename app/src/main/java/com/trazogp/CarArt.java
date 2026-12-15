@@ -56,13 +56,16 @@ final class CarArt {
     static void shadow(Painter P, Canvas c, float x, float y, float heading, int model) {
         model = Math.max(0, Math.min(Car.COUNT - 1, model));
         c.save();
-        c.translate(x + 3.6f, y + 5.2f);
+        c.translate(x + 4.2f, y + 6.2f);
         c.rotate((float) Math.toDegrees(heading));
         c.scale(LEN[model], WID[model]);
-        P.fill.setColor(0x26000000);
+        P.fill.setColor(0x16000000);
+        P.rf.set(-23.5f, -14.6f, 23.5f, 14.6f);
+        c.drawRoundRect(P.rf, 11f, 11f, P.fill);
+        P.fill.setColor(0x24000000);
         P.rf.set(-21f, -12.4f, 21f, 12.4f);
         c.drawRoundRect(P.rf, 9f, 9f, P.fill);
-        P.fill.setColor(0x2E000000);
+        P.fill.setColor(0x30000000);
         P.rf.set(-19f, -10.2f, 19.5f, 10.2f);
         c.drawRoundRect(P.rf, 8f, 8f, P.fill);
         c.restore();
@@ -80,6 +83,11 @@ final class CarArt {
             case 1: gt(P, c, color, STR[model]); break;
             default: proto(P, c, color, STR[model]); break;
         }
+        // brillo especular: la luz llega de arriba a la izquierda y no gira con el coche
+        float ch = (float) Math.cos(heading), sh = (float) Math.sin(heading);
+        float lx = -2.4f * ch - 3.6f * sh, ly = 2.4f * sh - 3.6f * ch;
+        rr(P, c, -8.5f + lx, ly - 1.1f, 8.5f + lx, ly + 1.1f, 1.1f, 0x34FFFFFF);
+        rr(P, c, -3f + lx * 1.15f, ly * 1.15f - 0.5f, 9f + lx * 1.15f, ly * 1.15f + 0.5f, 0.5f, 0x4CFFFFFF);
         c.restore();
         ga = 1f;
     }

@@ -31,6 +31,10 @@ final class Track {
     float standX, standY, standAng;
     int[] decK = new int[0];                                // 0 arbol, 1 arbusto, 2 especial del tema (roca, cactus, monton de nieve)
     float[] lampX = new float[0], lampY = new float[0];     // farolas (tema nocturno)
+    // edificios: cajas con altura (centro, semiancho, semifondo, angulo, altura en "plantas", estilo de color)
+    float[] bdX = new float[0], bdY = new float[0], bdW = new float[0], bdD = new float[0], bdA = new float[0], bdH = new float[0];
+    int[] bdK = new int[0], bdF = new int[0];                // estilo (hash) y pared de fachada (la que mira a la pista)
+    int[] zebraIdx = new int[0];                            // pasos de cebra (indices de la linea central)
     private float[] band;                // cache del desplazamiento "cuerda elastica"
     float[] bestOff;                     // mejor linea de carrera (cache, ver Ai.optimize)
     float bestTime;                      // vuelta con esa linea y el coche de referencia
@@ -54,8 +58,15 @@ final class Track {
                 if (d < bd) { bd = d; startIdx = i; }
             }
         }
-        buildDecor();
         buildItems();
+    }
+
+    /** Decorado que depende del tema (edificios, arboles, farolas, pasos de cebra). Se llama tras fijar 'theme'. */
+    void decorate() {
+        computeStand();
+        buildBuildings();
+        buildDecor();
+        buildZebras();
     }
 
     // ------------------------------------------------------------------ construccion
@@ -165,7 +176,6 @@ final class Track {
     }
 
     private void buildDecor() {
-        computeStand();
         Random rnd = new Random(seed);
         float pad = limit + 230f;
         int tries = 420, cap = 90;
@@ -178,6 +188,7 @@ final class Track {
             float py = minY - pad + rnd.nextFloat() * (maxY - minY + 2 * pad);
             float kq = rnd.nextFloat();
             int kind = kq < 0.58f ? 0 : (kq < 0.82f ? 1 : 2);
+            if (theme == 3 && kind == 2) kind = 0;
             float rad = kind == 0 ? 14f + rnd.nextFloat() * 14f : (kind == 1 ? 8f + rnd.nextFloat() * 6f : 11f + rnd.nextFloat() * 10f);
             float best = Float.MAX_VALUE;
             for (int i = 0; i < n; i++) {
@@ -187,6 +198,7 @@ final class Track {
             }
             if (Math.sqrt(best) < minD + rad) continue;
             if (hasStand && PathUtil.dist(px, py, standX, standY) < 104f + rad) continue;
+            if (inBuilding(px, py, rad + 6f)) continue;
             boolean clash = false;
             for (int j = 0; j < cnt; j++) {
                 if (PathUtil.dist(px, py, ax[j], ay[j]) < rad + ar[j] + 4f) { clash = true; break; }
@@ -194,12 +206,198 @@ final class Track {
             if (clash) continue;
             ax[cnt] = px; ay[cnt] = py; ar[cnt] = rad; ak[cnt] = kind; cnt++;
         }
+        if (theme == 3) {                                          // palmeras en la acera, a ratos, alternando lados
+            float step = 118f;
+            int side = 1;
+            for (float a = 70f; a < length - 40f && cnt < cap + 60; a += step, side = -side) {
+                int i = 0;
+                for (int k = 0; k < n; k++) if (cs[k] >= a) { i = k; break; }
+                float off = limit + 30f;
+                float x = cx[i] + nx[i] * off * side, y = cy[i] + ny[i] * off * side;
+                float best = Float.MAX_VALUE;
+                for (int k = 0; k < n; k += 2) {
+                    float dx = x - cx[k], dy = y - cy[k];
+                    best = Math.min(best, dx * dx + dy * dy);
+                }
+                if (Math.sqrt(best) < off - 4f) continue;
+                if (hasStand && PathUtil.dist(x, y, standX, standY) < 100f) continue;
+                if (cnt >= ax.length) {
+                    ax = java.util.Arrays.copyOf(ax, cnt + 60); ay = java.util.Arrays.copyOf(ay, cnt + 60);
+                    ar = java.util.Arrays.copyOf(ar, cnt + 60); ak = java.util.Arrays.copyOf(ak, cnt + 60);
+                }
+                ax[cnt] = x; ay[cnt] = y; ar[cnt] = 12f + (cnt % 3) * 2f; ak[cnt] = 0; cnt++;
+            }
+        }
         decX = new float[cnt]; decY = new float[cnt]; decR = new float[cnt]; decK = new int[cnt];
         System.arraycopy(ak, 0, decK, 0, cnt);
         System.arraycopy(ax, 0, decX, 0, cnt);
         System.arraycopy(ay, 0, decY, 0, cnt);
         System.arraycopy(ar, 0, decR, 0, cnt);
         if (theme == 3) buildLamps();
+    }
+
+    // ------------------------------------------------------------------ edificios
+
+    /** Punto dentro (o a menos de 'rad') de algun edificio. */
+    boolean inBuilding(float px, float py, float rad) {
+        for (int i = 0; i < bdX.length; i++) {
+            float dx = px - bdX[i], dy = py - bdY[i];
+            float ca = (float) Math.cos(bdA[i]), sa = (float) Math.sin(bdA[i]);
+            float u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+            if (Math.abs(u) < bdW[i] + rad && Math.abs(v) < bdD[i] + rad) return true;
+        }
+        return false;
+    }
+
+    private static boolean obbOverlap(float x1, float y1, float w1, float d1, float a1, float x2, float y2, float w2, float d2, float a2, float m) {
+        float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1), c2 = (float) Math.cos(a2), s2 = (float) Math.sin(a2);
+        float[] axx = {c1, -s1, c2, -s2}, axy = {s1, c1, s2, c2};
+        float dx = x2 - x1, dy = y2 - y1;
+        for (int k = 0; k < 4; k++) {
+            float ux = axx[k], uy = axy[k];
+            float r1 = w1 * Math.abs(ux * c1 + uy * s1) + d1 * Math.abs(-ux * s1 + uy * c1);
+            float r2 = w2 * Math.abs(ux * c2 + uy * s2) + d2 * Math.abs(-ux * s2 + uy * c2);
+            if (Math.abs(dx * ux + dy * uy) > r1 + r2 + m) return false;
+        }
+        return true;
+    }
+
+    /** Cabe un edificio en (x, y)? Lejos de la pista, sin pisar la grada ni otros edificios. */
+    private boolean fits(float x, float y, float w, float d, float ang, float trackDist, int cnt, float[][] b, float gap) {
+        float ca = (float) Math.cos(ang), sa = (float) Math.sin(ang);
+        for (int q = 0; q < 9; q++) {                               // esquinas, puntos medios y centro
+            float ux = (q % 3 - 1) * w, uy = (q / 3 - 1) * d;
+            float px = x + ux * ca - uy * sa, py = y + ux * sa + uy * ca;
+            float best = Float.MAX_VALUE;
+            for (int i = 0; i < n; i++) {
+                float dx = px - cx[i], dy = py - cy[i];
+                float d2 = dx * dx + dy * dy;
+                if (d2 < best) best = d2;
+            }
+            if (best < trackDist * trackDist) return false;
+        }
+        if (hasStand && PathUtil.dist(x, y, standX, standY) < 110f + Math.max(w, d)) return false;
+        for (int j = 0; j < cnt; j++) {
+            if (obbOverlap(x, y, w, d, ang, b[j][0], b[j][1], b[j][2], b[j][3], b[j][4], gap)) return false;
+        }
+        return true;
+    }
+
+    /** Ciudad: filas de edificios altos pegados a la acera. Resto de temas: casas, cabanas o adobes sueltos. */
+    private void buildBuildings() {
+        Random rnd = new Random(seed * 31L + 7L);
+        boolean city = theme == 3;
+        int cap = city ? 96 : 20;
+        float[][] b = new float[cap][6];
+        int cnt = 0;
+        float lvMin = city ? 1.5f : 0.7f, lvMax = city ? 4.3f : 1.3f;
+        if (city) {
+            float setback = limit + 50f;
+            for (int side = 1; side >= -1 && cnt < cap; side -= 2) {
+                float s = 20f + rnd.nextFloat() * 50f;
+                int guard = 0;
+                while (s < length && cnt < cap && guard++ < 400) {
+                    float w = 30f + rnd.nextFloat() * 30f, d = 28f + rnd.nextFloat() * 28f;
+                    int i = 0;
+                    for (int k = 0; k < n; k++) if (cs[k] >= s + w) { i = k; break; }
+                    float ang = (float) Math.atan2(ty[i], tx[i]);
+                    boolean placed = false;
+                    for (int tr = 0; tr < 3 && !placed; tr++) {
+                        float kw = tr == 0 ? 1f : (tr == 1 ? 0.78f : 0.6f);
+                        float ww = w * kw, dd = d * kw;
+                        float x = cx[i] + nx[i] * side * (setback + dd), y = cy[i] + ny[i] * side * (setback + dd);
+                        if (fits(x, y, ww, dd, ang, limit + 44f, cnt, b, 8f)) {
+                            b[cnt][0] = x; b[cnt][1] = y; b[cnt][2] = ww; b[cnt][3] = dd; b[cnt][4] = ang;
+                            b[cnt][5] = lvMin + rnd.nextFloat() * (lvMax - lvMin);
+                            cnt++;
+                            placed = true;
+                            s += 2f * ww + 8f;
+                        }
+                    }
+                    if (!placed) s += 34f;
+                }
+            }
+            // segunda fila detras de la primera
+            int first = cnt;
+            for (int j = 0; j < first && cnt < cap; j++) {
+                if (rnd.nextFloat() < 0.35f) continue;
+                float ang = b[j][4];
+                float ca = (float) Math.cos(ang), sa = (float) Math.sin(ang);
+                float w = 28f + rnd.nextFloat() * 26f, d = 26f + rnd.nextFloat() * 24f;
+                float ox = b[j][0] - cx[nearestIndex(b[j][0], b[j][1])], oy = b[j][1] - cy[nearestIndex(b[j][0], b[j][1])];
+                float ol = (float) Math.sqrt(ox * ox + oy * oy);
+                if (ol < 1e-3f) continue;
+                float off = b[j][3] + d + 12f;
+                float x = b[j][0] + ox / ol * off, y = b[j][1] + oy / ol * off;
+                if (fits(x, y, w, d, ang, limit + 44f, cnt, b, 8f)) {
+                    b[cnt][0] = x; b[cnt][1] = y; b[cnt][2] = w; b[cnt][3] = d; b[cnt][4] = ang;
+                    b[cnt][5] = lvMin + 0.4f + rnd.nextFloat() * (lvMax - lvMin);
+                    cnt++;
+                }
+            }
+        } else {
+            float pad = limit + 200f;
+            for (int t = 0; t < 160 && cnt < cap; t++) {
+                float px = minX - pad + rnd.nextFloat() * (maxX - minX + 2 * pad);
+                float py = minY - pad + rnd.nextFloat() * (maxY - minY + 2 * pad);
+                float w = 20f + rnd.nextFloat() * 14f, d = 17f + rnd.nextFloat() * 11f;
+                int i = nearestIndex(px, py);
+                float ang = (float) Math.atan2(ty[i], tx[i]) + (rnd.nextBoolean() ? 0f : 1.5708f) * 0f;
+                if (fits(px, py, w, d, ang, limit + 56f, cnt, b, 30f)) {
+                    b[cnt][0] = px; b[cnt][1] = py; b[cnt][2] = w; b[cnt][3] = d; b[cnt][4] = ang;
+                    b[cnt][5] = lvMin + rnd.nextFloat() * (lvMax - lvMin);
+                    cnt++;
+                }
+            }
+        }
+        bdX = new float[cnt]; bdY = new float[cnt]; bdW = new float[cnt]; bdD = new float[cnt]; bdA = new float[cnt]; bdH = new float[cnt];
+        bdK = new int[cnt];
+        bdF = new int[cnt];
+        float[][] nl = {{0f, -1f}, {1f, 0f}, {0f, 1f}, {-1f, 0f}};
+        for (int j = 0; j < cnt; j++) {
+            bdX[j] = b[j][0]; bdY[j] = b[j][1]; bdW[j] = b[j][2]; bdD[j] = b[j][3]; bdA[j] = b[j][4]; bdH[j] = b[j][5];
+            bdK[j] = rnd.nextInt(1000);
+            int ni = nearestIndex(bdX[j], bdY[j]);
+            float dx = cx[ni] - bdX[j], dy = cy[ni] - bdY[j];
+            float ca = (float) Math.cos(bdA[j]), sa = (float) Math.sin(bdA[j]);
+            float bestDot = -2f;
+            for (int q = 0; q < 4; q++) {
+                float wx = nl[q][0] * ca - nl[q][1] * sa, wy = nl[q][0] * sa + nl[q][1] * ca;
+                float dt = wx * dx + wy * dy;
+                if (dt > bestDot) { bestDot = dt; bdF[j] = q; }
+            }
+        }
+    }
+
+    /** Pasos de cebra (ciudad): en rectas, lejos de la meta y separados entre si. */
+    private void buildZebras() {
+        zebraIdx = new int[0];
+        if (theme != 3) return;
+        float[] k = PathUtil.curvature(cx, cy, n, 6);
+        int[] out = new int[3];
+        int cnt = 0;
+        int win = Math.round(70f / DS), minGap = Math.round(380f / DS), skip = Math.round(220f / DS);
+        for (int pass = 0; pass < 3 && cnt < 3; pass++) {
+            int best = -1;
+            float bs = Float.MAX_VALUE;
+            for (int i = 0; i < n; i += 3) {
+                int di = Math.abs(i - startIdx);
+                di = Math.min(di, n - di);
+                if (di < skip) continue;
+                boolean far = true;
+                for (int q = 0; q < cnt; q++) {
+                    int dd = Math.abs(i - out[q]);
+                    if (Math.min(dd, n - dd) < minGap) { far = false; break; }
+                }
+                if (!far) continue;
+                float sc = 0f;
+                for (int j = -win; j <= win; j += 3) sc += Math.abs(k[PathUtil.wrap(i + j, n)]);
+                if (sc < bs) { bs = sc; best = i; }
+            }
+            if (best < 0 || bs > 0.012f * (2 * win / 3 + 1)) break;
+            out[cnt++] = best;
+        }
+        zebraIdx = java.util.Arrays.copyOf(out, cnt);
     }
 
     /** Farolas cada ~260 unidades en el lado libre de la pista (circuito nocturno). */

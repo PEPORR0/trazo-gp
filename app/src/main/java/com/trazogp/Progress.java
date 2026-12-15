@@ -15,6 +15,13 @@ final class Progress {
     final int[] localCar = {0, 1, 2, 3};                       // local: coche de cada jugador
     int camMode = 1;                                           // 0 circuito entero, 1 camara que sigue con zoom
     final String[] names = {"", "", "", ""};                   // local: nombres elegidos (vacio = por defecto)
+    int drawTime = 30;                                         // local: segundos para dibujar la vuelta (0 = sin limite)
+    static final int[] DRAW_TIMES = {20, 30, 45, 0};
+
+    static boolean validDrawTime(int v) {
+        for (int t : DRAW_TIMES) if (t == v) return true;
+        return false;
+    }
 
     /** Limpia un nombre: letras, numeros, espacios y . - _ ; maximo 10 caracteres. */
     static String cleanName(String s) {
@@ -100,6 +107,7 @@ final class Progress {
         for (int i = 0; i < localCar.length; i++) b.append(localCar[i]).append(',');
         b.append('|').append(camMode).append('|');
         for (int i = 0; i < names.length; i++) b.append(cleanName(names[i])).append(',');
+        b.append('|').append(drawTime);
         return b.toString();
     }
 
@@ -145,6 +153,10 @@ final class Progress {
                 p.camMode = f[12].equals("0") ? 0 : 1;
                 String[] nm = f[13].split(",", -1);
                 for (int i = 0; i < nm.length && i < p.names.length; i++) p.names[i] = cleanName(nm[i]);
+            }
+            if (!v1 && f.length >= 15) {
+                int dt = Integer.parseInt(f[14]);
+                p.drawTime = validDrawTime(dt) ? dt : 30;
             }
             if (!p.has(p.selected)) p.selected = 0;
         } catch (RuntimeException e) {

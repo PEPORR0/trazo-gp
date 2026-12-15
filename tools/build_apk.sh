@@ -8,8 +8,8 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 PKG="com.trazogp"
 MIN_SDK=24
 TARGET_SDK=35
-VERSION_CODE="${VERSION_CODE:-2}"
-VERSION_NAME="${VERSION_NAME:-1.1}"
+VERSION_CODE="${VERSION_CODE:-3}"
+VERSION_NAME="${VERSION_NAME:-1.2}"
 KS_PASS="trazogp123"
 
 [ -d "$SDK" ] || { echo "No encuentro el SDK de Android en: $SDK"; exit 1; }
