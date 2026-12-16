@@ -3,7 +3,10 @@
 Juego de carreras de "dibujar la trazada" para Android, original (nombre, circuitos, coches y gráficos propios; no usa nada de DrawRace 2).
 
 * Dibujas con el dedo UNA vuelta completa y tu coche la sigue; cuanto más suave la trazada, más rápido va.
-* 12 circuitos, garaje con mejoras de coche y monedas.
+* 35 circuitos (más de 15 muy rápidos), garaje con mejoras de coche y monedas.
+* **12 coches en 6 rangos** (Común, Poco común, Raro, Épico, Legendario, Mítico), cada uno con su habilidad especial y un bono de rango; cuanto más alto el rango, más fuerte. Los coches con rango alto llevan aura y estela de colores.
+* Estilo de dibujo animado: coches con contorno grueso y ojos, menús con fondo de patrón y botones de gominola.
+* Modo local con tiempo límite para dibujar (20 s, 30 s, 45 s o sin límite): si se acaba, el piloto automático termina tu vuelta (un poco más lenta).
 * **Tubo de turbo/nitro**: manténlo pulsado en las rectas; en curva derrapas y pierdes tiempo.
 * **Modo LOCAL (hotseat) de 2 a 4 jugadores**: cada uno dibuja su trazada en secreto pasándose el móvil; luego corréis todos a la vez, cada uno con su tubo de turbo en una esquina de la pantalla. Puntos y victorias entre carreras.
 * Pensado para pantalla cuadrada (Unihertz Titan 2, 1440x1440) y su teclado físico, pero funciona en cualquier móvil Android 7.0 o superior.
@@ -40,11 +43,6 @@ Si el juego se abre pero aparece texto rojo abajo en la pantalla, hazme una capt
 * El progreso (monedas, estrellas, coches) se guarda en el móvil. Ajustes → Borrar progreso lo reinicia.
 * No se usa ningún permiso de Android ni internet.
 
+## Créditos
 
-## Novedades 1.1
-
-- 35 circuitos (20 muy rápidos, marcados con ⚡) en 4 ambientes: hierba, desierto, nieve y noche.
-- 12 coches distintos (3 familias de carrocería). En el modo local todo está desbloqueado y cada jugador elige su coche y puede poner su nombre.
-- Reglas extra opcionales: rebufo, franjas de impulso y charcos de aceite, salida lanzada y lluvia.
-- Cámara cenital que se acerca y sigue la acción (se puede apagar en Ajustes).
-- Texturas nuevas: suelo, asfalto, gravilla, pianos, muros con sombra, gradas, farolas y faros de noche.
+* Tipografía **Lilita One**, de Juan Montoreano, con licencia SIL Open Font License 1.1 (texto en `app/src/main/assets/fonts/OFL.txt`).

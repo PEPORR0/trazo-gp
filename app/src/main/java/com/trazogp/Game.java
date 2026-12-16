@@ -18,7 +18,7 @@ final class Game {
         B_SND = 50, B_VIB = 51, B_AUTO = 52, B_RESET = 53, B_RESET_YES = 54, B_RESET_NO = 55,
         B_PLAYERS = 60, B_LAPS = 64, B_TR_PREV = 70, B_TR_NEXT = 71, B_START = 72,
         B_READY = 80, B_REMATCH = 81, B_OTHER = 82, B_TRACK = 100,
-        B_RULE = 200, B_MPCAR = 240, B_PAGE = 250, B_PICK = 260, B_MPGO = 261, B_BAL = 262, B_RULES = 263, B_CAM = 264, B_NAME = 270, B_TIME = 275;
+        B_RULE = 200, B_MPCAR = 240, B_PAGE = 250, B_PICK = 260, B_MPGO = 261, B_BAL = 262, B_RULES = 263, B_CAM = 264, B_NAME = 270, B_TIME = 275, B_GCAR = 300;
 
     // ---- teclas (las traduce GameView)
     static final int K_ENTER = 1, K_SPACE = 2, K_DEL = 3, K_T = 5, K_C = 6, K_G = 7,
@@ -320,9 +320,9 @@ final class Game {
         }
         race.rules = prog.rules;
         if (mp) {
-            for (int p = 0; p < match.players; p++) race.racers[p].model = prog.localCar[p];
+            for (int p = 0; p < match.players; p++) race.setCar(p, prog.localCar[p], !prog.balanced);
         } else {
-            race.racers[Race.PLAYER].model = prog.selected;
+            race.setCar(Race.PLAYER, prog.selected, true);
         }
         scene.clearEffects();
         input.clearRace();
@@ -561,15 +561,10 @@ final class Game {
     // ------------------------------------------------------------------ dibujo
 
     private void backdrop(Canvas c, int dim) {
-        if (demoRace != null && demoTrack != null) {
-            scene.layout(demoTrack, Scene.L_FULL);
-            scene.drawTrack(c);
-            scene.drawCars(c, demoRace, false, clock, null);
-            scene.vignette(c);
-            c.drawColor(dim);
-        } else {
-            c.drawColor(0xFF111A2B);
-        }
+        c.save();
+        c.scale(u, u);
+        Backdrop.draw(c, (int) (W / u) + 2, (int) (H / u) + 2, clock);
+        c.restore();
     }
 
     private void uiSpace(Canvas c) {

@@ -33,6 +33,11 @@ final class GameView extends View implements Game.Host {
         activity = a;
         store = new Store(a);
         sound = new Sfx();
+        try {
+            Painter.FONT = android.graphics.Typeface.createFromAsset(a.getAssets(), "fonts/LilitaOne-Regular.ttf");
+        } catch (Throwable t) {
+            Painter.FONT = null;
+        }
         game = new Game(this, store.load());
         errPaint.setColor(0xFFFF5252);
         errPaint.setTextSize(30f);

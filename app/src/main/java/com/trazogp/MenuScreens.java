@@ -34,42 +34,89 @@ final class MenuScreens {
 
     // ------------------------------------------------------------------ principal
 
-    private void big(Canvas c, int id, float l, float t, float r, float b, String label, String sub, int color, int icon) {
+    private int newCars() {                           // coches que ya puedes comprar
+        int n = 0;
+        for (int i = 0; i < Car.COUNT; i++) if (!g.prog.has(i) && Car.PRICE[i] <= g.prog.coins) n++;
+        return n;
+    }
+
+    private int totalStars() {
+        int n = 0;
+        for (int i = 0; i < Tracks.COUNT; i++) n += g.prog.stars[i];
+        return n;
+    }
+
+    private void iconOut(Canvas c, int icon, float x, float y, float s, int color) {
+        W.icon(c, icon, x, y + 4f, s + 8f, Painter.INK);
+        W.icon(c, icon, x, y, s, color);
+    }
+
+    /** Boton redondo pequeno de la barra superior. */
+    private void roundBtn(Canvas c, int id, float x, float y, float rad, int color) {
         boolean pr = g.ui.pressed == id;
-        float d = pr ? 3f : 0f;
-        P.round(c, l, t + 8f, r, b + 8f, 26f, 0x66000000);
-        P.round(c, l, t + d, r, b + d, 26f, Painter.shade(color, 0.58f));
-        P.round(c, l + 3f, t + d + 3f, r - 3f, b + d - 8f, 23f, pr ? Painter.shade(color, 0.86f) : color);
-        P.round(c, l + 9f, t + d + 9f, r - 9f, t + d + (b - t) * 0.40f, 18f, 0x2CFFFFFF);
-        P.round(c, l + 9f, t + d + (b - t) * 0.78f, r - 9f, b + d - 12f, 10f, 0x14000000);
-        W.icon(c, icon, l + 62f, (t + b) / 2f + d - 3f, 74f, 0xFFFFFFFF);
-        float tsz = 62f;
-        while (tsz > 30f && P.titleW(label, tsz) > r - l - 128f) tsz -= 2f;
-        P.title(c, label, l + 116f, (t + b) / 2f - 18f + d, tsz, 0xFFFFFFFF, Paint.Align.LEFT);
-        P.textFit(c, sub, l + 116f, (t + b) / 2f + 30f + d, 22f, r - l - 128f, 0xCCFFFFFF, Paint.Align.LEFT);
+        float d = pr ? 2f : 0f;
+        P.circle(c, x, y + 5f, rad + 3f, 0x55000000);
+        P.circle(c, x, y + d, rad + 3f, Painter.INK);
+        P.circle(c, x, y + d, rad, Painter.shade(color, 0.62f));
+        P.circle(c, x, y + d - 2f, rad - 2.5f, pr ? Painter.shade(color, 0.88f) : color);
+        P.circle(c, x - rad * 0.22f, y + d - rad * 0.38f, rad * 0.42f, 0x38FFFFFF);
+        g.ui.add(id, x - rad - 8f, y - rad - 8f, x + rad + 8f, y + rad + 8f);
+    }
+
+    /** Baldosa grande del menu principal: texto a la izquierda, icono a la derecha. */
+    private void bigTile(Canvas c, int id, float l, float t, float r, float b, float sk, String label, String sub, int color, int icon) {
+        boolean pr = g.ui.pressed == id;
+        P.tile(c, l, t, r, b, sk, color, pr);
+        float d = pr ? 3f : 0f, mid = (t + b) / 2f + d, tx = l + sk * 0.5f + 26f;
+        P.outFit(c, label, tx, mid - 14f, 52f, r - tx - 130f, 0xFFFFFFFF, Paint.Align.LEFT);
+        P.outFit(c, sub, tx, mid + 28f, 22f, r - tx - 120f, 0xFFEAF6FF, Paint.Align.LEFT);
+        iconOut(c, icon, r - sk * 0.5f - 62f, mid - 2f, 78f, 0xFFFFFFFF);
         g.ui.add(id, l, t, r, b);
     }
 
     void menu(Canvas c) {
         W.begin(c);
         float cx = 360f;
-        P.title(c, "TRAZO GP", cx, 104f, 132f, 0xFFFFFFFF, Paint.Align.CENTER);
-        W.checker(c, cx - 156f, 166f, 312f, 16f, 16);
-        P.text(c, "Dibuja la trazada. Gana la carrera.", cx, 212f, 27f, 0xFFB0BEC5, Paint.Align.CENTER);
+        roundBtn(c, Game.B_HELP, 44f, 42f, 26f, 0xFF35A7E8);
+        P.outText(c, "?", 44f, 41f, 36f, 0xFFFFFFFF, Paint.Align.CENTER);
+        roundBtn(c, Game.B_SETTINGS, 110f, 42f, 26f, 0xFF8E7CC3);
+        iconOut(c, Widgets.ICON_GEAR, 110f, 42f, 30f, 0xFFFFFFFF);
+        W.coins(c, 708f, 42f, true);
 
-        boolean pr = g.ui.pressed == Game.B_HELP;
-        P.circle(c, 46f, 42f, 28f, pr ? 0xFF455A64 : 0xB40B1220);
-        P.ring(c, 46f, 42f, 27f, 2.5f, 0xFFB0BEC5);
-        P.text(c, "?", 46f, 42f, 34f, 0xFFFFFFFF, Paint.Align.CENTER);
-        g.ui.add(Game.B_HELP, 12f, 8f, 80f, 76f);
-        W.coins(c, 710f, 42f);
+        float w1 = P.textW("TRAZO ", 108f), w2 = P.textW("GP", 108f), lx = cx - (w1 + w2) / 2f;
+        P.outText(c, "TRAZO ", lx, 138f, 108f, 0xFFE67E00, Paint.Align.LEFT);
+        P.outText(c, "GP", lx + w1, 138f, 108f, 0xFFB35A00, Paint.Align.LEFT);
+        P.outText(c, "TRAZO ", lx, 128f, 108f, 0xFFFFFFFF, Paint.Align.LEFT);
+        P.outText(c, "GP", lx + w1, 128f, 108f, 0xFFFFD83A, Paint.Align.LEFT);
+        W.checker(c, cx - 156f, 188f, 312f, 14f, 16);
+        P.ribbon(c, cx, 224f, 440f, 30f, 0xFFE53935, "Dibuja la trazada. Gana la carrera.", 22f);
 
-        big(c, Game.B_PLAY, 40f, 256f, 350f, 416f, "JUGAR", "Campaña · " + Tracks.COUNT + " circuitos", 0xFF2E9E4A, Widgets.ICON_PLAY);
-        big(c, Game.B_LOCAL, 370f, 256f, 680f, 416f, "LOCAL", "De 2 a 4 jugadores", 0xFF1E88E5, Widgets.ICON_PEOPLE);
-        big(c, Game.B_GARAGE, 40f, 436f, 350f, 596f, "GARAJE", "Coches y mejoras", 0xFFEF6C00, Widgets.ICON_CAR);
-        big(c, Game.B_SETTINGS, 370f, 436f, 680f, 596f, "AJUSTES", "Sonido y ayudas", 0xFF546E7A, Widgets.ICON_GEAR);
-        P.text(c, "Teclado: 1 Jugar · 2 Local · 3 Garaje · 4 Ajustes", cx, 648f, 22f, 0xFF90A4AE, Paint.Align.CENTER);
-        P.text(c, "Un juego original inspirado en las carreras de dibujar la trazada", cx, 688f, 19f, 0xFF607D8B, Paint.Align.CENTER);
+        int st = totalStars();
+        bigTile(c, Game.B_PLAY, 26f, 252f, 694f, 364f, 28f, "CAMPAÑA", Tracks.COUNT + " circuitos  ·  " + st + " / " + 3 * Tracks.COUNT + " estrellas", 0xFF2FC21F, Widgets.ICON_PLAY);
+        bigTile(c, Game.B_LOCAL, 26f, 378f, 352f, 486f, 22f, "LOCAL", "De 2 a 4 jugadores", 0xFF9C34C9, Widgets.ICON_PEOPLE);
+        bigTile(c, Game.B_GARAGE, 368f, 378f, 694f, 486f, 22f, "GARAJE", "Coches y mejoras", 0xFFF57C00, Widgets.ICON_CAR);
+        int nw = newCars();
+        if (nw > 0) {
+            P.ribbon(c, 540f, 380f, 112f, 28f, 0xFFE91E63, "¡NUEVO!", 20f);
+            P.badge(c, 672f, 392f, 15f, String.valueOf(nw));
+        }
+
+        int qt = recommended();
+        if (qt < 0) qt = Math.max(0, Math.min(Tracks.COUNT - 1, g.trackIdx));
+        boolean pr = g.ui.pressed == Game.B_TRACK + qt;
+        P.tile(c, 26f, 502f, 694f, 640f, 30f, 0xFFFFC400, pr);
+        float d = pr ? 3f : 0f;
+        P.outFit(c, "¡A CORRER!", 76f, 554f + d, 66f, 360f, 0xFFFFFFFF, Paint.Align.LEFT);
+        P.outFit(c, "Circuito " + (qt + 1) + "  ·  " + Tracks.get(qt).name, 76f, 604f + d, 24f, 380f, 0xFFFFFFFF, Paint.Align.LEFT);
+        c.save();
+        c.translate(574f, 566f + d);
+        c.scale(3.1f, 3.1f);
+        P.car(c, 0f, 0f, -0.3f + 0.04f * (float) Math.sin(g.clock * 2f), Car.COLORS[g.prog.selected], g.prog.selected, false);
+        c.restore();
+        g.ui.add(Game.B_TRACK + qt, 26f, 502f, 694f, 640f);
+
+        P.text(c, "Teclado: 1 Campaña · 2 Local · 3 Garaje · 4 Ajustes", cx, 672f, 21f, 0xFFD6ECFA, Paint.Align.CENTER);
+        P.text(c, "Un juego original inspirado en las carreras de dibujar la trazada", cx, 702f, 18f, 0xFF9CCBE6, Paint.Align.CENTER);
         W.end(c);
     }
 
@@ -113,8 +160,7 @@ final class MenuScreens {
             boolean lock = !pick && !g.prog.unlocked(i);
             boolean pr = g.ui.pressed == Game.B_TRACK + i;
             boolean sel = pick && g.match.trackIdx == i;
-            P.round(c, l, tp + 4f, r, b + 4f, 18f, 0x40000000);
-            P.round(c, l, tp, r, b, 18f, lock ? 0xFF151B27 : (pr ? 0xFF2B3A55 : 0xFF1E2A3F));
+            P.card(c, l, tp, r, b, 18f, lock ? 0xFF0E2A45 : (pr ? Painter.PANEL_HI : Painter.PANEL));
             if (sel) P.roundLine(c, l, tp, r, b, 18f, 4f, 0xFF42A5F5);
             if (i == rec) {
                 int a = 140 + (int) (100f * Math.sin(g.clock * 4f));
@@ -135,7 +181,7 @@ final class MenuScreens {
         for (int p = 0; p < PAGES; p++) {
             float l = 11f + p * 154f, r = l + 146f;
             boolean on = p == page, pr = g.ui.pressed == Game.B_PAGE + p;
-            P.round(c, l, ty, r, ty + 50f, 14f, on ? 0xFF1E88E5 : (pr ? 0xFF3A4A66 : 0xFF2A3447));
+            P.round(c, l, ty, r, ty + 50f, 14f, on ? 0xFF1E88E5 : (pr ? 0xFF3A4A66 : Painter.PANEL_DK));
             int a = p * PAGE_SIZE + 1, z = Math.min(Tracks.COUNT, a + PAGE_SIZE - 1);
             P.text(c, a + "–" + z, (l + r) / 2f, ty + 25f, 26f, 0xFFFFFFFF, Paint.Align.CENTER);
             g.ui.add(Game.B_PAGE + p, l, ty, r, ty + 50f);
@@ -144,7 +190,7 @@ final class MenuScreens {
             int n = activeRules();
             hud.button(c, Game.B_RULES, 480f, ty, 709f, ty + 50f, n > 0 ? "REGLAS EXTRA (" + n + ")" : "REGLAS EXTRA", 0xFF6A1B9A, 22f);
         }
-        P.text(c, pick ? "Todos desbloqueados en el modo local" : "Una ★ desbloquea el siguiente circuito", 24f, 692f, 20f, 0xFF78909C, Paint.Align.LEFT);
+        P.text(c, pick ? "Todos desbloqueados en el modo local" : "Una estrella desbloquea el siguiente circuito", 24f, 692f, 20f, 0xFF78909C, Paint.Align.LEFT);
         P.bolt(c, 552f, 692f, 22f, 0xFFFFD54F);
         P.text(c, "= muy rápido", 570f, 692f, 20f, 0xFF90A4AE, Paint.Align.LEFT);
     }
@@ -154,12 +200,15 @@ final class MenuScreens {
     private void ruleRow(Canvas c, int bit, float t, float b) {
         int id = Game.B_RULE + bit;
         boolean on = Rules.on(g.prog.rules, 1 << bit), pr = g.ui.pressed == id;
-        P.round(c, 20f, t, 700f, b, 16f, pr ? 0xFF2B3A55 : 0xFF1E2A3F);
-        P.text(c, Rules.NAME[bit], 42f, t + 30f, 30f, 0xFFFFFFFF, Paint.Align.LEFT);
-        W.wrap(c, Rules.INFO[bit], 42f, t + 64f, 520f, 21f, 26f, 0xFF90A4AE, Paint.Align.LEFT);
+        P.card(c, 20f, t, 700f, b, 16f, pr ? Painter.PANEL_HI : Painter.PANEL);
+        P.outText(c, Rules.NAME[bit], 42f, t + 30f, 30f, 0xFFFFFFFF, Paint.Align.LEFT);
+        W.wrap(c, Rules.INFO[bit], 42f, t + 64f, 520f, 21f, 26f, 0xFFBFD8EC, Paint.Align.LEFT);
         float tw = 92f, th = 48f, tx = 700f - tw - 18f, ty = (t + b) / 2f - th / 2f;
-        P.round(c, tx, ty, tx + tw, ty + th, th / 2f, on ? 0xFF2E9E4A : 0xFF4A5568);
-        P.circle(c, on ? tx + tw - th / 2f : tx + th / 2f, ty + th / 2f, th / 2f - 5f, 0xFFFFFFFF);
+        P.round(c, tx - 3f, ty - 3f, tx + tw + 3f, ty + th + 3f, th / 2f + 3f, Painter.INK);
+        P.round(c, tx, ty, tx + tw, ty + th, th / 2f, on ? 0xFF3FD02E : 0xFF5C7C99);
+        float kx = on ? tx + tw - th / 2f : tx + th / 2f;
+        P.circle(c, kx, ty + th / 2f, th / 2f - 2f, Painter.INK);
+        P.circle(c, kx, ty + th / 2f, th / 2f - 5f, 0xFFFFFFFF);
         g.ui.add(id, 20f, t, 700f, b);
     }
 
@@ -174,97 +223,137 @@ final class MenuScreens {
 
     // ------------------------------------------------------------------ garaje
 
+    /** Carta de la coleccion: marco del color del rango, coche, gema y estado. */
+    private void carCard(Canvas c, int i, float l, float t, float r, float b, boolean sel) {
+        Progress p = g.prog;
+        boolean owned = p.has(i), pr = g.ui.pressed == Game.B_GCAR + i;
+        int tier = Tier.of(i), tc = Tier.color(tier, g.clock);
+        float d = pr ? 2f : 0f, cx = (l + r) / 2f;
+        P.card(c, l, t + d, r, b + d, 14f, owned ? tc : Painter.shade(tc, 0.5f));
+        P.round(c, l + 4f, t + d + 4f, r - 4f, b + d - 4f, 11f, Painter.shade(tc, owned ? 0.30f : 0.22f));
+        c.save();
+        c.translate(cx, (t + b) / 2f + d - 3f);
+        c.scale(1.4f, 1.4f);
+        P.car(c, 0f, 0f, -0.35f, Car.COLORS[i], i, false);
+        c.restore();
+        if (!owned) {
+            P.round(c, l + 4f, t + d + 4f, r - 4f, b + d - 4f, 11f, 0x70061320);
+            P.lock(c, r - 17f, t + d + 17f, 20f, 0xFFE0E8F0);
+            P.coin(c, cx - 22f, b + d - 13f, 8f);
+            P.outText(c, String.valueOf(Car.PRICE[i]), cx - 10f, b + d - 13f, 17f, 0xFFFFE082, Paint.Align.LEFT);
+        } else if (p.selected == i) {
+            P.circle(c, r - 15f, t + d + 15f, 11.5f, Painter.INK);
+            P.circle(c, r - 15f, t + d + 15f, 9f, 0xFF3FD02E);
+            P.line(c, r - 20f, t + d + 15f, r - 16.5f, t + d + 19f, 3f, 0xFFFFFFFF);
+            P.line(c, r - 16.5f, t + d + 19f, r - 9.5f, t + d + 11f, 3f, 0xFFFFFFFF);
+        }
+        P.gem(c, l + 16f, t + d + 16f, 8.5f, tc);
+        if (sel) {
+            int a = 170 + (int) (80f * Math.sin(g.clock * 6f));
+            P.roundLine(c, l - 3.5f, t + d - 3.5f, r + 3.5f, b + d + 3.5f, 17f, 4f, (a << 24) | 0xFFFFFF);
+        }
+        g.ui.add(Game.B_GCAR + i, l, t, r, b);
+    }
+
     void garage(Canvas c) {
         W.begin(c);
         W.header(c, "GARAJE", true);
         Progress p = g.prog;
         int car = g.garageCar;
         boolean owned = p.has(car);
+        int tier = Tier.of(car), tc = Tier.color(tier, g.clock);
 
-        W.panel(c, 14f, 78f, 706f, 300f, 0xFF1E2A3F);
-        arrowBtn(c, Game.B_CAR_PREV, 24f, 130f, 92f, 220f, false);
-        arrowBtn(c, Game.B_CAR_NEXT, 628f, 130f, 696f, 220f, true);
+        // coleccion: 12 cartas
+        for (int i = 0; i < Car.COUNT; i++) {
+            float l = 21f + (i % 6) * 114f, t = 82f + (i / 6) * 86f;
+            carCard(c, i, l, t, l + 108f, t + 80f, i == car);
+        }
+
+        // ficha del coche elegido
+        float dt = 262f, db = 454f;
+        P.card(c, 14f, dt, 706f, db, 20f, tc);
+        P.round(c, 20f, dt + 6f, 700f, db - 6f, 15f, Painter.shade(tc, 0.26f));
+        P.round(c, 26f, dt + 12f, 256f, db - 12f, 12f, Painter.shade(tc, 0.42f));
         c.save();
-        c.translate(360f, 148f);
-        c.scale(3.7f, 3.7f);
+        c.translate(141f, dt + 62f);
+        c.scale(2.9f, 2.9f);
         P.car(c, 0f, 0f, -0.2f + 0.03f * (float) Math.sin(g.clock * 1.6f), Car.COLORS[car], car, false);
         c.restore();
-        P.text(c, Car.NAMES[car], 360f, 214f, 40f, 0xFFFFFFFF, Paint.Align.CENTER);
-        P.textFit(c, Car.BLURB[car], 360f, 246f, 23f, 650f, 0xFFB0BEC5, Paint.Align.CENTER);
-        int[] tr = Car.traits(car);
-        String good = tr[0] >= 0 ? "Fuerte: " + Car.STAT_WORDS[tr[0]] : "Muy equilibrado";
-        String bad = tr[1] >= 0 ? "Flojo: " + Car.STAT_WORDS[tr[1]] : "Sin puntos débiles";
-        P.textFit(c, good, 220f, 276f, 21f, 300f, 0xFF81C784, Paint.Align.CENTER);
-        P.textFit(c, bad, 500f, 276f, 21f, 300f, tr[1] >= 0 ? 0xFFE57373 : 0xFF81C784, Paint.Align.CENTER);
-        if (owned) {
-            boolean sel = p.selected == car;
-            P.round(c, 560f, 88f, 696f, 118f, 15f, sel ? 0xFF2E9E4A : 0xFF37474F);
-            P.text(c, sel ? "EN USO" : "TUYO", 628f, 103f, 21f, 0xFFFFFFFF, Paint.Align.CENTER);
-        }
-        P.text(c, (car + 1) + " / " + Car.COUNT, 56f, 98f, 22f, 0xFF78909C, Paint.Align.LEFT);
-
         Car.Stats s = p.stats(car);
         float[] val = {s.vmax, s.accel, s.brake, s.grip};
+        String[] sn = {"VEL", "ACE", "FRE", "AGA"};
+        int[] sc = {0xFFEF5350, 0xFFFFA726, 0xFF42A5F5, 0xFF66BB6A};
         for (int k = 0; k < 4; k++) {
-            float y = 322f + k * 25f;
-            P.text(c, STAT_NAMES[k], 40f, y, 20f, 0xFFB0BEC5, Paint.Align.LEFT);
-            P.round(c, 250f, y - 7f, 690f, y + 7f, 7f, 0xFF2A3447);
+            float y = 372f + k * 18f;
+            P.text(c, sn[k], 34f, y, 15f, 0xFFE6F2FF, Paint.Align.LEFT);
+            P.round(c, 76f, y - 5f, 246f, y + 5f, 5f, Painter.INK);
             float f = Math.max(0.04f, Math.min(1f, val[k] / STAT_MAX[k]));
-            P.round(c, 250f, y - 7f, 250f + 440f * f, y + 7f, 7f, k == 0 ? 0xFFEF5350 : (k == 1 ? 0xFFFFA726 : (k == 2 ? 0xFF42A5F5 : 0xFF66BB6A)));
+            P.round(c, 77.5f, y - 3.5f, 77.5f + 167f * f, y + 3.5f, 3.5f, sc[k]);
         }
+        P.outFit(c, Car.NAMES[car], 276f, 292f, 44f, 250f, 0xFFFFFFFF, Paint.Align.LEFT);
+        if (owned) {
+            boolean sel = p.selected == car;
+            P.ribbon(c, 634f, 292f, 114f, 30f, sel ? 0xFF2FC21F : 0xFF5C7C99, sel ? "EN USO" : "TUYO", 20f);
+        }
+        P.gem(c, 292f, 326f, 11f, tc);
+        P.outText(c, Tier.NAME[tier], 312f, 326f, 25f, tc, Paint.Align.LEFT);
+        P.text(c, Tier.BONUS[tier] > 0f ? "Bono de rango: +" + Tier.pct(Tier.BONUS[tier]) + " velocidad" : "Sin bono de rango", 692f, 326f, 19f, 0xFFD6E6F5, Paint.Align.RIGHT);
+        P.textFit(c, Car.BLURB[car], 276f, 357f, 21f, 414f, 0xFFE3F0FB, Paint.Align.LEFT);
+        P.outFit(c, "Habilidad: " + Tier.PERK[car], 276f, 387f, 25f, 414f, 0xFFFFD54F, Paint.Align.LEFT);
+        W.wrap(c, Tier.INFO[car], 276f, 413f, 414f, 20f, 23f, 0xFFC9E0F2, Paint.Align.LEFT);
 
         // accion principal
         String label;
         int color;
-        boolean can = true;
         if (!owned) {
-            can = p.coins >= Car.PRICE[car];
+            boolean can = p.coins >= Car.PRICE[car];
             label = can ? "COMPRAR  ·  " + Car.PRICE[car] : "Te faltan " + (Car.PRICE[car] - p.coins) + " monedas";
-            color = can ? 0xFF2E9E4A : 0xFF455A64;
+            color = can ? 0xFF2FC21F : 0xFF5C7C99;
         } else if (p.selected != car) {
             label = "ELEGIR ESTE COCHE";
-            color = 0xFF1E88E5;
+            color = 0xFF1E96E8;
         } else {
             label = "COCHE EN USO";
-            color = 0xFF455A64;
-            can = false;
+            color = 0xFF5C7C99;
         }
-        hud.button(c, Game.B_BUY, 14f, 428f, 706f, 482f, label, color, 28f);
+        hud.button(c, Game.B_BUY, 14f, 464f, 706f, 512f, label, color, 28f);
 
-        if (owned) {
+        {
             for (int k = 0; k < 3; k++) {
-                float t = 494f + k * 62f, b = t + 54f;
-                int lv = p.up[car][k];
-                P.round(c, 14f, t, 706f, b, 14f, 0xFF1E2A3F);
-                P.text(c, Car.UPGRADE_NAMES[k], 34f, (t + b) / 2f, 27f, 0xFFFFFFFF, Paint.Align.LEFT);
+                float t = 524f + k * 56f, b = t + 48f, my = (t + b) / 2f;
+                int lv = owned ? p.up[car][k] : 0;
+                P.card(c, 14f, t, 706f, b, 14f, Painter.PANEL);
+                P.outFit(c, Car.UPGRADE_NAMES[k], 34f, my, 26f, 190f, 0xFFFFFFFF, Paint.Align.LEFT);
                 for (int d = 0; d < Car.MAX_LEVEL; d++) {
                     float dx = 232f + d * 40f;
-                    P.circle(c, dx, (t + b) / 2f, 13f, d < lv ? 0xFFFFA726 : 0xFF3B4558);
-                    if (d < lv) P.circle(c, dx - 3f, (t + b) / 2f - 3f, 4f, 0x55FFFFFF);
+                    P.circle(c, dx, my, 14.5f, Painter.INK);
+                    P.circle(c, dx, my, 12f, d < lv ? 0xFFFFA726 : 0xFF2E5F8C);
+                    if (d < lv) P.circle(c, dx - 3f, my - 3f, 4f, 0x66FFFFFF);
                 }
                 if (lv >= Car.MAX_LEVEL) {
-                    P.round(c, 468f, t + 6f, 696f, b - 6f, 12f, 0xFF37474F);
-                    P.text(c, "MÁXIMO", 582f, (t + b) / 2f, 24f, 0xFFB0BEC5, Paint.Align.CENTER);
-                } else {
+                    P.ribbon(c, 582f, my, 200f, 32f, 0xFF5C7C99, "MÁXIMO", 22f);
+                } else if (owned) {
                     int cost = Car.upgradeCost(lv);
                     boolean ok = p.coins >= cost;
                     boolean pr = g.ui.pressed == Game.B_UP0 + k;
-                    P.round(c, 468f, t + 6f, 696f, b - 6f, 12f, ok ? (pr ? 0xFF1B7A38 : 0xFF2E9E4A) : 0xFF455A64);
-                    P.coin(c, 498f, (t + b) / 2f, 13f);
-                    P.text(c, "Mejorar  " + cost, 520f, (t + b) / 2f, 24f, 0xFFFFFFFF, Paint.Align.LEFT);
+                    P.jelly(c, 468f, t + 5f, 694f, b - 5f, 11f, ok ? 0xFF2FC21F : 0xFF5C7C99, pr);
+                    P.coin(c, 496f, my - (pr ? 0f : 2f), 12f);
+                    P.outText(c, "Mejorar  " + cost, 516f, my - (pr ? 0f : 2f), 23f, 0xFFFFFFFF, Paint.Align.LEFT);
                     g.ui.add(Game.B_UP0 + k, 468f, t, 700f, b);
                 }
             }
-        } else {
-            P.text(c, "Compra este coche para poder mejorarlo", 360f, 560f, 25f, 0xFF90A4AE, Paint.Align.CENTER);
-            P.text(c, "Cada carrera te da monedas según tu posición", 360f, 600f, 22f, 0xFF78909C, Paint.Align.CENTER);
+        }
+        if (!owned) {
+            P.round(c, 8f, 516f, 712f, 700f, 18f, 0xC4082038);
+            P.outText(c, "Compra este coche para poder mejorarlo", 360f, 596f, 25f, 0xFFFFFFFF, Paint.Align.CENTER);
+            P.text(c, "Cada carrera te da monedas según tu posición", 360f, 636f, 22f, 0xFFC9E0F2, Paint.Align.CENTER);
         }
         W.end(c);
     }
 
     private void arrowBtn(Canvas c, int id, float l, float t, float r, float b, boolean right) {
         boolean pr = g.ui.pressed == id;
-        P.round(c, l, t, r, b, 18f, pr ? 0xFF455A64 : 0xFF2A3447);
+        P.round(c, l, t, r, b, 18f, pr ? 0xFF455A64 : Painter.PANEL_DK);
         P.arrow(c, (l + r) / 2f, (t + b) / 2f, 40f, right, 0xFFFFFFFF);
         g.ui.add(id, l - 6f, t - 10f, r + 6f, b + 10f);
     }
@@ -283,8 +372,9 @@ final class MenuScreens {
         hud.button(c, Game.B_RULES, 20f, 396f, 700f, 454f, nr > 0 ? "REGLAS EXTRA  ·  " + nr + " activas" : "REGLAS EXTRA", 0xFF6A1B9A, 28f);
         hud.button(c, Game.B_HELP, 20f, 464f, 700f, 522f, "CÓMO SE JUEGA", 0xFF1E88E5, 28f);
         hud.button(c, Game.B_RESET, 20f, 532f, 700f, 590f, "BORRAR PROGRESO", 0xFF8E2A2A, 26f);
-        P.text(c, "Trazo GP · versión 1.2", 360f, 628f, 21f, 0xFF607D8B, Paint.Align.CENTER);
-        P.text(c, "Tus monedas, coches y estrellas se guardan en este teléfono", 360f, 662f, 20f, 0xFF607D8B, Paint.Align.CENTER);
+        P.text(c, "Trazo GP · versión 1.3", 360f, 626f, 21f, 0xFFD6ECFA, Paint.Align.CENTER);
+        P.text(c, "Tus monedas, coches y estrellas se guardan en este teléfono", 360f, 660f, 20f, 0xFFD6ECFA, Paint.Align.CENTER);
+        P.text(c, "Letra: Lilita One (licencia SIL Open Font License)", 360f, 692f, 18f, 0xFF9CCBE6, Paint.Align.CENTER);
         W.end(c);
         if (g.confirmReset) confirm(c);
     }
@@ -293,7 +383,7 @@ final class MenuScreens {
         c.drawColor(0xCC000000);
         g.ui.clear();
         W.begin(c);
-        W.panel(c, 70f, 190f, 650f, 520f, 0xFF1E2A3F);
+        W.panel(c, 70f, 190f, 650f, 520f, Painter.PANEL);
         P.text(c, "¿Borrar todo el progreso?", 360f, 240f, 34f, 0xFFFFFFFF, Paint.Align.CENTER);
         W.wrap(c, "Se perderán monedas, coches, mejoras y estrellas. No se puede deshacer.", 360f, 296f, 500f, 25f, 34f, 0xFFB0BEC5, Paint.Align.CENTER);
         hud.button(c, Game.B_RESET_NO, 96f, 400f, 350f, 490f, "CANCELAR", 0xFF455A64, 28f);
@@ -304,7 +394,7 @@ final class MenuScreens {
     void help(Canvas c) {
         W.begin(c);
         W.header(c, "CÓMO SE JUEGA", false);
-        W.panel(c, 14f, 84f, 706f, 640f, 0xFF1E2A3F);
+        W.panel(c, 14f, 84f, 706f, 640f, Painter.PANEL);
         String[] t = {
             "1. Toca tu coche y dibuja con el dedo UNA vuelta completa por el asfalto.",
             "2. Cuanto más suave la trazada, más rápido irás. Verde = rápido, rojo = lento.",

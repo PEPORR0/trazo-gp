@@ -301,14 +301,8 @@ final class Hud {
 
     void button(Canvas c, int id, float l, float t, float r, float b, String label, int color, float size) {
         boolean pr = g.ui.pressed == id;
-        float d = pr ? 2f : 0f;
-        P.round(c, l, t + 6f, r, b + 6f, 15f, 0x66000000);
-        P.round(c, l, t + d, r, b + d, 15f, Painter.shade(color, 0.6f));
-        P.round(c, l + 2.5f, t + d + 2.5f, r - 2.5f, b + d - 3.5f, 13f, pr ? Painter.shade(color, 0.86f) : color);
-        P.round(c, l + 6f, t + d + 5f, r - 6f, t + d + (b - t) * 0.46f, 10f, 0x2EFFFFFF);
-        P.round(c, l + 6f, t + d + (b - t) * 0.76f, r - 6f, b + d - 7f, 8f, 0x14000000);
-        P.textFit(c, label, (l + r) / 2f + 1.5f, (t + b) / 2f + d + 1.5f, size, (r - l) - 20f, 0x66000000, Paint.Align.CENTER);
-        P.textFit(c, label, (l + r) / 2f, (t + b) / 2f + d - 1f, size, (r - l) - 20f, 0xFFFFFFFF, Paint.Align.CENTER);
+        P.jelly(c, l, t, r, b, 15f, color, pr);
+        P.outFit(c, label, (l + r) / 2f, (t + b) / 2f + (pr ? 1f : -2f), size, (r - l) - 24f, 0xFFFFFFFF, Paint.Align.CENTER);
         g.ui.add(id, l, t, r, b);
     }
 }

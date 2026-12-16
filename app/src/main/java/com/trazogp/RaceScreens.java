@@ -28,7 +28,7 @@ final class RaceScreens {
     private void choice(Canvas c, int id, float l, float t, float r, float b, String label, boolean sel, float size) {
         boolean pr = g.ui.pressed == id;
         P.round(c, l, t + 3f, r, b + 3f, 16f, 0x40000000);
-        P.round(c, l, t, r, b, 16f, sel ? 0xFF1E88E5 : (pr ? 0xFF3A4A66 : 0xFF2A3447));
+        P.round(c, l, t, r, b, 16f, sel ? 0xFF1E88E5 : (pr ? 0xFF3A4A66 : Painter.PANEL_DK));
         if (sel) P.roundLine(c, l, t, r, b, 16f, 3f, 0xFF90CAF9);
         P.textFit(c, label, (l + r) / 2f, (t + b) / 2f, size, r - l - 16f, 0xFFFFFFFF, Paint.Align.CENTER);
         g.ui.add(id, l, t, r, b);
@@ -47,7 +47,7 @@ final class RaceScreens {
         for (int p = 0; p < m.players; p++) {                       // nombres: toca para cambiarlos
             float x0 = 20f + p * cell;
             boolean prn = g.ui.pressed == Game.B_NAME + p;
-            P.round(c, x0, 182f, x0 + cell - 8f, 240f, 14f, prn ? 0xFF2B3A55 : 0xFF1E2A3F);
+            P.round(c, x0, 182f, x0 + cell - 8f, 240f, 14f, prn ? Painter.PANEL_HI : Painter.PANEL);
             P.roundLine(c, x0, 182f, x0 + cell - 8f, 240f, 14f, 2f, (Match.COLORS[p] & 0xFFFFFF) | 0x99000000);
             P.circle(c, x0 + 22f, 211f, 11f, Match.COLORS[p]);
             P.textFit(c, m.name(p), x0 + 42f, 202f, 25f, cell - 62f, 0xFFFFFFFF, Paint.Align.LEFT);
@@ -71,7 +71,7 @@ final class RaceScreens {
         P.text(c, "Circuito", 24f, 446f, 25f, 0xFFB0BEC5, Paint.Align.LEFT);
         Track t = Tracks.get(m.trackIdx);
         boolean prp = g.ui.pressed == Game.B_PICK;
-        W.panel(c, 104f, 460f, 616f, 570f, prp ? 0xFF2B3A55 : 0xFF1E2A3F);
+        W.panel(c, 104f, 460f, 616f, 570f, prp ? Painter.PANEL_HI : Painter.PANEL);
         g.ui.add(Game.B_PICK, 104f, 460f, 616f, 570f);
         P.mini(c, t, 118f, 468f, 238f, 562f, THEME_LINE[t.theme], 6f);
         P.textFit(c, t.name, 252f, 500f, 32f, t.fast ? 310f : 350f, 0xFFFFFFFF, Paint.Align.LEFT);
@@ -105,7 +105,7 @@ final class RaceScreens {
 
     private void miniToggle(Canvas c, int id, float l, float t, float r, float b, String label, boolean on) {
         boolean pr = g.ui.pressed == id;
-        P.round(c, l, t, r, b, 14f, pr ? 0xFF2B3A55 : 0xFF1E2A3F);
+        P.round(c, l, t, r, b, 14f, pr ? Painter.PANEL_HI : Painter.PANEL);
         P.textFit(c, label, l + 16f, (t + b) / 2f, 22f, r - l - 96f, 0xFFFFFFFF, Paint.Align.LEFT);
         float tw = 58f, th = 32f, tx = r - tw - 12f, ty = (t + b) / 2f - th / 2f;
         P.round(c, tx, ty, tx + tw, ty + th, th / 2f, on ? 0xFF2E9E4A : 0xFF4A5568);
@@ -123,7 +123,7 @@ final class RaceScreens {
         for (int p = 0; p < m.players; p++) {
             float t = 96f + p * 82f, b = t + 76f, mid = (t + b) / 2f;
             int car = pr.localCar[p];
-            P.round(c, 14f, t, 706f, b, 16f, 0xFF1E2A3F);
+            P.card(c, 14f, t, 706f, b, 16f, Painter.PANEL);
             P.circle(c, 42f, mid, 17f, Match.COLORS[p]);
             P.text(c, String.valueOf(p + 1), 42f, mid, 22f, p == 3 ? 0xFF222222 : 0xFFFFFFFF, Paint.Align.CENTER);
             arrow(c, Game.B_MPCAR + p * 2, 70f, t + 8f, 128f, b - 8f, false);
@@ -133,13 +133,16 @@ final class RaceScreens {
             c.scale(1.7f, 1.7f);
             P.car(c, 0f, 0f, 0f, Match.COLORS[p], g.prog.localCar[p], false);
             c.restore();
-            P.textFit(c, Car.NAMES[car], 236f, t + 20f, 27f, 138f, 0xFFFFFFFF, Paint.Align.LEFT);
-            P.textFit(c, Car.TAG[car], 384f, t + 21f, 17f, 250f, 0xFFB0BEC5, Paint.Align.LEFT);
+            int tc = Tier.color(Tier.of(car), g.clock);
+            P.gem(c, 242f, t + 21f, 8f, tc);
+            P.outFit(c, Car.NAMES[car], 258f, t + 20f, 27f, 122f, 0xFFFFFFFF, Paint.Align.LEFT);
+            if (pr.balanced) P.textFit(c, Car.TAG[car], 392f, t + 21f, 17f, 250f, 0xFFB0D4EC, Paint.Align.LEFT);
+            else P.outFit(c, "Habilidad: " + Tier.PERK[car], 392f, t + 21f, 18f, 250f, tc, Paint.Align.LEFT);
             Car.Stats s = Car.local(car, pr.balanced);
             float[] val = {s.vmax, s.accel, s.brake, s.grip};
             for (int k = 0; k < 4; k++) {
                 float bx = 236f + k * 98f, by = t + 54f;
-                P.round(c, bx, by - 6f, bx + 88f, by + 6f, 6f, 0xFF2A3447);
+                P.round(c, bx, by - 6f, bx + 88f, by + 6f, 6f, Painter.PANEL_DK);
                 float f = Math.max(0.05f, Math.min(1f, val[k] / STAT_MAX[bal][k]));
                 P.round(c, bx, by - 6f, bx + 88f * f, by + 6f, 6f, STAT_COL[k]);
             }
@@ -157,7 +160,7 @@ final class RaceScreens {
 
     private void arrow(Canvas c, int id, float l, float t, float r, float b, boolean right) {
         boolean pr = g.ui.pressed == id;
-        P.round(c, l, t, r, b, 18f, pr ? 0xFF455A64 : 0xFF2A3447);
+        P.round(c, l, t, r, b, 18f, pr ? 0xFF455A64 : Painter.PANEL_DK);
         P.arrow(c, (l + r) / 2f, (t + b) / 2f, 40f, right, 0xFFFFFFFF);
         g.ui.add(id, l - 6f, t - 10f, r + 6f, b + 10f);
     }
@@ -209,7 +212,7 @@ final class RaceScreens {
         float a = Math.min(1f, g.resT * 3f);
         c.save();
         c.translate(0f, (1f - a) * 40f);
-        W.panel(c, 40f, 14f, 680f, 706f, 0xF01A2336);
+        W.panel(c, 40f, 14f, 680f, 706f, 0xF0175079);
         String head = pos == 1 ? "¡VICTORIA!" : (pos == 2 ? "¡SEGUNDO!" : (pos == 3 ? "¡TERCERO!" : "CUARTO"));
         P.shadowText(c, head, 360f, 70f, 52f, POS_COLOR[Math.min(3, pos - 1)], Paint.Align.CENTER);
         int earned = Progress.starsFor(pos);
@@ -217,7 +220,7 @@ final class RaceScreens {
             float sx = 360f + (i - 1) * 84f;
             boolean on = i < earned && g.resT > 0.5f + 0.3f * i;
             float pop = on ? 1f + 0.35f * Math.max(0f, 1f - (g.resT - 0.5f - 0.3f * i) * 4f) : 1f;
-            P.star(c, sx, 142f, 36f * pop, on ? 0xFFFFC107 : 0xFF3B4558);
+            P.star(c, sx, 142f, 36f * pop, on ? 0xFFFFC107 : 0xFF2E5F8C);
         }
         P.text(c, "Tiempo  " + g.fmtTime(g.resTime), 360f, 210f, 30f, 0xFFFFFFFF, Paint.Align.CENTER);
         if (g.resRecord) P.text(c, "¡NUEVO RÉCORD!", 360f, 244f, 24f, 0xFFFFD54F, Paint.Align.CENTER);
@@ -257,7 +260,7 @@ final class RaceScreens {
         float a = Math.min(1f, g.resT * 3f);
         c.save();
         c.translate(0f, (1f - a) * 40f);
-        W.panel(c, 20f, 14f, 700f, 706f, 0xF01A2336);
+        W.panel(c, 20f, 14f, 700f, 706f, 0xF0175079);
         P.shadowText(c, "CARRERA " + m.raceNo + " · " + g.track.name, 360f, 54f, 32f, 0xFFFFFFFF, Paint.Align.CENTER);
         P.text(c, "pos.", 74f, 100f, 18f, 0xFF78909C, Paint.Align.CENTER);
         P.text(c, "tiempo", 400f, 100f, 18f, 0xFF78909C, Paint.Align.RIGHT);
@@ -298,7 +301,7 @@ final class RaceScreens {
         c.drawColor(0xB0000000);
         g.ui.clear();
         W.begin(c);
-        W.panel(c, 110f, 150f, 610f, 570f, 0xFF1A2336);
+        W.panel(c, 110f, 150f, 610f, 570f, 0xFF175079);
         P.shadowText(c, "PAUSA", 360f, 206f, 58f, 0xFFFFFFFF, Paint.Align.CENTER);
         hud.button(c, Game.B_RESUME, 150f, 250f, 570f, 330f, "CONTINUAR", 0xFF2E9E4A, 36f);
         if (g.mp) {

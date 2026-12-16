@@ -10,6 +10,8 @@ import android.graphics.Typeface;
 
 /** Utilidades de dibujo (circuitos, coches, iconos y texto). Reutiliza objetos para no generar basura. */
 final class Painter {
+    static Typeface FONT;                                  // tipografia gruesa de assets/fonts (null: la del sistema)
+    static final int INK = 0xFF0B1B2E, PANEL = 0xFF17456B, PANEL_HI = 0xFF1F5A8A, PANEL_DK = 0xFF0F2F4D;
     final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -24,8 +26,8 @@ final class Painter {
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeJoin(Paint.Join.ROUND);
         stroke.setStrokeCap(Paint.Cap.ROUND);
-        txt.setTypeface(Typeface.DEFAULT_BOLD);
-        ttl.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
+        txt.setTypeface(FONT != null ? FONT : Typeface.DEFAULT_BOLD);
+        ttl.setTypeface(FONT != null ? FONT : Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
     }
 
     // ------------------------------------------------------------------ primitivas
@@ -91,10 +93,12 @@ final class Painter {
     void title(Canvas c, String s, float x, float y, float size, int color, Paint.Align a) {
         ttl.setTextSize(size);
         ttl.setTextAlign(a);
-        ttl.setColor(((color >>> 24) * 0x88 / 255) << 24);
-        c.drawText(s, x + size * 0.045f, y + size * 0.35f + size * 0.07f, ttl);
+        float o = Math.max(2f, size * 0.07f), by = y + size * 0.35f;
+        ttl.setColor(((color >>> 24) << 24) | (INK & 0xFFFFFF));
+        for (int i = 0; i < 8; i++) c.drawText(s, x + OX[i] * o, by + OY[i] * o, ttl);
+        c.drawText(s, x, by + o * 1.6f, ttl);
         ttl.setColor(color);
-        c.drawText(s, x, y + size * 0.35f, ttl);
+        c.drawText(s, x, by, ttl);
     }
 
     float titleW(String s, float size) {
@@ -103,8 +107,7 @@ final class Painter {
     }
 
     void shadowText(Canvas c, String s, float x, float y, float size, int color, Paint.Align a) {
-        text(c, s, x + size * 0.05f, y + size * 0.07f, size, 0x88000000, a);
-        text(c, s, x, y, size, color, a);
+        outText(c, s, x, y, size, color, a);
     }
 
     void star(Canvas c, float x, float y, float r, int color) {
@@ -135,6 +138,7 @@ final class Painter {
     }
 
     void coin(Canvas c, float x, float y, float r) {
+        circle(c, x, y, r + Math.max(1.4f, r * 0.12f), INK);
         circle(c, x, y, r, 0xFFB8860B);
         circle(c, x, y, r * 0.86f, 0xFFFFC107);
         ring(c, x, y, r * 0.55f, Math.max(1f, r * 0.14f), 0xFFE0A100);
@@ -152,6 +156,167 @@ final class Painter {
         tmp.lineTo(x + d * s * 0.4f, y);
         tmp.lineTo(x - d * s * 0.35f, y + s * 0.5f);
         stroke.setColor(color);
+        stroke.setStrokeWidth(s * 0.22f);
+        c.drawPath(tmp, stroke);
+    }
+
+
+    // ------------------------------------------------------------------ estilo dibujo animado
+
+    private static final float[] OX = {-1f, 1f, 0f, 0f, -0.72f, 0.72f, -0.72f, 0.72f};
+    private static final float[] OY = {0f, 0f, -1f, 1f, -0.72f, -0.72f, 0.72f, 0.72f};
+    private final Path tp = new Path();
+
+    /** Texto con contorno oscuro grueso y sombra (centrado verticalmente en y). */
+    void outText(Canvas c, String s, float x, float y, float size, int color, Paint.Align a) {
+        outText(c, s, x, y, size, color, INK, a);
+    }
+
+    void outText(Canvas c, String s, float x, float y, float size, int color, int ink, Paint.Align a) {
+        float o = Math.max(1.6f, size * 0.075f);
+        int from = size < 24f ? 4 : 0;
+        for (int i = from; i < from + (size < 24f ? 4 : 8); i++) text(c, s, x + OX[i] * o, y + OY[i] * o, size, ink, a);
+        text(c, s, x, y + o * 1.6f, size, ink, a);
+        text(c, s, x, y, size, color, a);
+    }
+
+    void outFit(Canvas c, String s, float x, float y, float size, float maxW, int color, Paint.Align a) {
+        txt.setTextSize(size);
+        while (size > 9f && txt.measureText(s) > maxW) {
+            size -= 1f;
+            txt.setTextSize(size);
+        }
+        outText(c, s, x, y, size, color, a);
+    }
+
+    /** Boton redondeado "de gominola": contorno, base oscura, relleno y brillo. */
+    void jelly(Canvas c, float l, float t, float r, float b, float rad, int color, boolean pressed) {
+        float d = pressed ? 3f : 0f;
+        round(c, l, t + 7f, r, b + 7f, rad, 0x66000000);
+        round(c, l - 3f, t - 3f + d, r + 3f, b + 3f + d, rad + 3f, INK);
+        round(c, l, t + d, r, b + d, rad, shade(color, 0.62f));
+        round(c, l + 2f, t + d + 2f, r - 2f, b + d - 6f, Math.max(3f, rad - 2f), pressed ? shade(color, 0.88f) : color);
+        round(c, l + 7f, t + d + 6f, r - 7f, t + d + Math.max(12f, (b - t) * 0.40f), Math.max(4f, rad - 6f), 0x3CFFFFFF);
+    }
+
+    /** Panel con contorno oscuro y sombra. */
+    void card(Canvas c, float l, float t, float r, float b, float rad, int color) {
+        round(c, l, t + 5f, r, b + 5f, rad, 0x55000000);
+        round(c, l - 2.5f, t - 2.5f, r + 2.5f, b + 2.5f, rad + 2.5f, INK);
+        round(c, l, t, r, b, rad, color);
+        round(c, l + 6f, t + 4f, r - 6f, t + 7f, 1.5f, 0x26FFFFFF);
+    }
+
+    private void slice(Path p, float l, float t, float r, float b, float sk, float f1, float f2, float inset) {
+        float h = b - t, y1 = t + h * f1, y2 = t + h * f2;
+        p.reset();
+        p.moveTo(l + sk * (1f - f1) + inset, y1);
+        p.lineTo(r - sk * f1 - inset, y1);
+        p.lineTo(r - sk * f2 - inset, y2);
+        p.lineTo(l + sk * (1f - f2) + inset, y2);
+        p.close();
+    }
+
+    /** Baldosa inclinada con contorno grueso, borde claro, degradado y brillo (el "boton grande" del menu). */
+    void tile(Canvas c, float l, float t, float r, float b, float sk, int color, boolean pressed) {
+        float d = pressed ? 3f : 0f, h = b - t;
+        c.save();
+        c.translate(0f, d);
+        slice(tp, l, t + 8f, r, b + 8f, sk, 0f, 1f, 0f);
+        fill.setColor(0x66000000);
+        c.drawPath(tp, fill);
+        slice(tp, l, t, r, b, sk, 0f, 1f, 0f);
+        fill.setColor(INK);
+        c.drawPath(tp, fill);
+        stroke.setColor(INK);
+        stroke.setStrokeWidth(9f);
+        c.drawPath(tp, stroke);
+        fill.setColor(CarArt.lighten(color, 0.5f));
+        c.drawPath(tp, fill);
+        slice(tp, l, t, r, b, sk, 5f / h, 1f - 5f / h, 5f);
+        fill.setColor(pressed ? shade(color, 0.9f) : color);
+        c.drawPath(tp, fill);
+        slice(tp, l, t, r, b, sk, 0.56f, 1f - 5f / h, 5f);
+        fill.setColor(0x2E000000);
+        c.drawPath(tp, fill);
+        slice(tp, l, t, r, b, sk, 9f / h, 0.40f, 12f);
+        fill.setColor(0x40FFFFFF);
+        c.drawPath(tp, fill);
+        c.restore();
+    }
+
+    private void tri(Canvas c, int color, float x1, float y1, float x2, float y2, float x3, float y3) {
+        tmp.reset();
+        tmp.moveTo(x1, y1); tmp.lineTo(x2, y2); tmp.lineTo(x3, y3);
+        tmp.close();
+        fill.setColor(color);
+        c.drawPath(tmp, fill);
+    }
+
+    private void quad(Canvas c, int color, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4) {
+        tmp.reset();
+        tmp.moveTo(x1, y1); tmp.lineTo(x2, y2); tmp.lineTo(x3, y3); tmp.lineTo(x4, y4);
+        tmp.close();
+        fill.setColor(color);
+        c.drawPath(tmp, fill);
+    }
+
+    /** Gema facetada (insignia de rango). */
+    void gem(Canvas c, float x, float y, float r, int color) {
+        float o = Math.max(1.6f, r * 0.2f), rr = r + o;
+        tmp.reset();
+        tmp.moveTo(x - 0.62f * rr, y - 0.6f * rr); tmp.lineTo(x + 0.62f * rr, y - 0.6f * rr); tmp.lineTo(x + rr, y - 0.12f * rr);
+        tmp.lineTo(x, y + rr * 1.02f); tmp.lineTo(x - rr, y - 0.12f * rr);
+        tmp.close();
+        fill.setColor(INK);
+        c.drawPath(tmp, fill);
+        stroke.setColor(INK);
+        stroke.setStrokeWidth(o);
+        c.drawPath(tmp, stroke);
+        float a = 0.35f * r, ty = y - 0.12f * r;
+        quad(c, color, x - 0.62f * r, y - 0.6f * r, x + 0.62f * r, y - 0.6f * r, x + r, ty, x - r, ty);                // cuerpo
+        quad(c, CarArt.lighten(color, 0.55f), x - 0.62f * r, y - 0.6f * r, x + 0.62f * r, y - 0.6f * r, x + a, ty, x - a, ty);   // mesa
+        tri(c, CarArt.lighten(color, 0.25f), x + 0.62f * r, y - 0.6f * r, x + r, ty, x + a, ty);
+        tri(c, shade(color, 0.7f), x - r, ty, x - a, ty, x, y + r);
+        tri(c, shade(color, 0.86f), x + r, ty, x + a, ty, x, y + r);
+        tri(c, color, x - a, ty, x + a, ty, x, y + r);
+    }
+
+    /** Etiqueta hexagonal alargada (ej. "NUEVO") centrada en cx, cy. */
+    void ribbon(Canvas c, float cx, float cy, float w, float h, int color, String label, float size) {
+        float l = cx - w / 2f, r = cx + w / 2f, t = cy - h / 2f, b = cy + h / 2f, k = h * 0.5f;
+        for (int pass = 0; pass < 3; pass++) {
+            float e = pass == 0 ? 3.5f : (pass == 1 ? 0f : -3f);
+            int col = pass == 0 ? INK : (pass == 1 ? shade(color, 0.7f) : color);
+            tmp.reset();
+            tmp.moveTo(l - e, cy); tmp.lineTo(l + k, t - e); tmp.lineTo(r - k, t - e); tmp.lineTo(r + e, cy); tmp.lineTo(r - k, b + e); tmp.lineTo(l + k, b + e);
+            tmp.close();
+            fill.setColor(col);
+            c.drawPath(tmp, fill);
+            if (pass == 0) { stroke.setColor(INK); stroke.setStrokeWidth(3f); c.drawPath(tmp, stroke); }
+        }
+        outFit(c, label, cx, cy + 0.5f, size, w - h, 0xFFFFFFFF, Paint.Align.CENTER);
+    }
+
+    /** Globo rojo de notificacion con un numero. */
+    void badge(Canvas c, float x, float y, float r, String s) {
+        circle(c, x, y, r + 2.6f, INK);
+        circle(c, x, y, r, 0xFFE53935);
+        circle(c, x - r * 0.25f, y - r * 0.32f, r * 0.45f, 0x40FFFFFF);
+        outText(c, s, x, y + 0.5f, r * 1.3f, 0xFFFFFFFF, Paint.Align.CENTER);
+    }
+
+    /** Flecha con contorno oscuro. */
+    void arrowOut(Canvas c, float x, float y, float s, boolean right) {
+        tmp.reset();
+        float d = right ? 1f : -1f;
+        tmp.moveTo(x - d * s * 0.35f, y - s * 0.5f);
+        tmp.lineTo(x + d * s * 0.4f, y);
+        tmp.lineTo(x - d * s * 0.35f, y + s * 0.5f);
+        stroke.setColor(INK);
+        stroke.setStrokeWidth(s * 0.22f + 7f);
+        c.drawPath(tmp, stroke);
+        stroke.setColor(0xFFFFFFFF);
         stroke.setStrokeWidth(s * 0.22f);
         c.drawPath(tmp, stroke);
     }

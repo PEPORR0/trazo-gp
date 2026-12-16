@@ -16,29 +16,39 @@ final class Widgets {
     }
 
     void panel(Canvas c, float l, float t, float r, float b, int color) {
-        P.round(c, l, t + 5f, r, b + 5f, 18f, 0x55000000);
-        P.round(c, l, t, r, b, 18f, color);
-        P.roundLine(c, l + 1f, t + 1f, r - 1f, b - 1f, 17f, 2f, 0x26FFFFFF);
-        P.round(c, l + 14f, t + 3f, r - 14f, t + 5f, 1f, 0x1CFFFFFF);
+        P.card(c, l, t, r, b, 20f, color);
     }
 
     /** Cabecera: boton atras, titulo y monedas. */
     void header(Canvas c, String title, boolean showCoins) {
         boolean pr = g.ui.pressed == Game.B_BACK;
-        P.round(c, 10f, 10f, 66f, 66f, 14f, pr ? 0xFF455A64 : 0xFF263238);
-        P.arrow(c, 38f, 38f, 28f, false, 0xFFFFFFFF);
+        P.jelly(c, 12f, 10f, 64f, 62f, 14f, 0xFF35A7E8, pr);
+        P.arrowOut(c, 38f, 36f, 26f, false);
         g.ui.add(Game.B_BACK, 4f, 4f, 74f, 72f);
-        P.title(c, title, 84f, 38f, 52f, 0xFFFFFFFF, Paint.Align.LEFT);
-        if (showCoins) coins(c, 710f, 38f);
+        P.outText(c, title, 84f, 36f, 46f, 0xFFFFFFFF, Paint.Align.LEFT);
+        if (showCoins) coins(c, 706f, 38f, false);
     }
 
-    /** Monedas alineadas a la derecha en xRight. */
     void coins(Canvas c, float xRight, float y) {
+        coins(c, xRight, y, false);
+    }
+
+    /** Pildora de monedas alineada a la derecha en xRight (con boton "+" verde que lleva al garaje). */
+    void coins(Canvas c, float xRight, float y, boolean plus) {
         String s = String.valueOf(g.prog.coins);
-        float w = P.textW(s, 30f) + 58f;
-        P.round(c, xRight - w, y - 22f, xRight, y + 22f, 22f, 0xB40B1220);
-        P.coin(c, xRight - w + 24f, y, 14f);
-        P.text(c, s, xRight - 12f, y, 30f, 0xFFFFE082, Paint.Align.RIGHT);
+        float w = P.textW(s, 30f) + 72f + (plus ? 40f : 0f);
+        P.round(c, xRight - w - 3f, y - 23f, xRight + 3f, y + 23f, 26f, Painter.INK);
+        P.round(c, xRight - w, y - 20f, xRight, y + 20f, 23f, 0xFF0A2236);
+        P.round(c, xRight - w + 22f, y - 17f, xRight - 8f, y - 5f, 8f, 0x14FFFFFF);
+        P.coin(c, xRight - w + 14f, y, 17f);
+        P.outText(c, s, xRight - (plus ? 54f : 14f), y, 30f, 0xFFFFE082, Paint.Align.RIGHT);
+        if (plus) {
+            float px = xRight - 26f;
+            P.jelly(c, px - 17f, y - 16f, px + 17f, y + 16f, 9f, 0xFF3FD02E, g.ui.pressed == Game.B_GARAGE);
+            P.line(c, px - 8f, y, px + 8f, y, 5.5f, 0xFFFFFFFF);
+            P.line(c, px, y - 8f, px, y + 8f, 5.5f, 0xFFFFFFFF);
+            g.ui.add(Game.B_GARAGE, xRight - 52f, y - 24f, xRight + 4f, y + 24f);
+        }
     }
 
     void stars(Canvas c, float cx, float cy, float r, float gap, int have, int total) {
@@ -51,14 +61,14 @@ final class Widgets {
     /** Fila con interruptor. */
     void toggle(Canvas c, int id, float l, float t, float r, float b, String label, String sub, boolean on) {
         boolean pr = g.ui.pressed == id;
-        P.round(c, l, t + 3f, r, b + 3f, 16f, 0x44000000);
-        P.round(c, l, t, r, b, 16f, pr ? 0xFF2B3A55 : 0xFF1E2A3F);
-        P.roundLine(c, l + 1f, t + 1f, r - 1f, b - 1f, 15f, 1.6f, 0x22FFFFFF);
-        P.text(c, label, l + 22f, sub == null ? (t + b) / 2f : t + (b - t) * 0.36f, 30f, 0xFFFFFFFF, Paint.Align.LEFT);
-        if (sub != null) P.textFit(c, sub, l + 22f, t + (b - t) * 0.72f, 21f, r - l - 170f, 0xFF90A4AE, Paint.Align.LEFT);
+        P.card(c, l, t, r, b, 16f, pr ? Painter.PANEL_HI : Painter.PANEL);
+        P.outFit(c, label, l + 22f, sub == null ? (t + b) / 2f : t + (b - t) * 0.36f, 30f, r - l - 150f, 0xFFFFFFFF, Paint.Align.LEFT);
+        if (sub != null) P.textFit(c, sub, l + 22f, t + (b - t) * 0.72f, 21f, r - l - 170f, 0xFFA9CCE3, Paint.Align.LEFT);
         float tw = 92f, th = 48f, tx = r - tw - 18f, ty = (t + b) / 2f - th / 2f;
-        P.round(c, tx, ty, tx + tw, ty + th, th / 2f, on ? 0xFF2E9E4A : 0xFF4A5568);
+        P.round(c, tx - 3f, ty - 3f, tx + tw + 3f, ty + th + 3f, th / 2f + 3f, Painter.INK);
+        P.round(c, tx, ty, tx + tw, ty + th, th / 2f, on ? 0xFF3FD02E : 0xFF5C7C99);
         float kx = on ? tx + tw - th / 2f : tx + th / 2f;
+        P.circle(c, kx, ty + th / 2f, th / 2f - 2f, Painter.INK);
         P.circle(c, kx, ty + th / 2f, th / 2f - 5f, 0xFFFFFFFF);
         g.ui.add(id, l, t, r, b);
     }

@@ -22,6 +22,10 @@ final class CarArt {
 
     private static final Path path = new Path();
     private static float ga = 1f;
+    private static boolean outl;                              // pasada del contorno oscuro (dibujo animado)
+    private static final float GROW = 1.7f;
+    // ceno de cada coche: 0 neutro, + enfadado, - tranquilo
+    private static final float[] BROW = {0.2f, 0.9f, 0f, 0.7f, -0.2f, 0.9f, 0.8f, 0.4f, 0.6f, 0.3f, 1.0f, 0.5f};
 
     static int lighten(int c, float t) {
         int r = (int) (((c >> 16) & 0xFF) + (255 - ((c >> 16) & 0xFF)) * t);
@@ -36,6 +40,13 @@ final class CarArt {
     }
 
     private static void rr(Painter P, Canvas c, float l, float t, float r, float b, float rad, int color) {
+        if (outl) {
+            if (Math.min(r - l, b - t) < 3f) return;
+            P.fill.setColor(a(Painter.INK));
+            P.rf.set(l - GROW, t - GROW, r + GROW, b + GROW);
+            c.drawRoundRect(P.rf, rad + GROW, rad + GROW, P.fill);
+            return;
+        }
         P.fill.setColor(a(color));
         P.rf.set(l, t, r, b);
         c.drawRoundRect(P.rf, rad, rad, P.fill);
@@ -48,6 +59,15 @@ final class CarArt {
             if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
         }
         path.close();
+        if (outl) {
+            if (sc < 0.9f) return;
+            P.fill.setColor(a(Painter.INK));
+            c.drawPath(path, P.fill);
+            P.stroke.setColor(a(Painter.INK));
+            P.stroke.setStrokeWidth(GROW * 2f);
+            c.drawPath(path, P.stroke);
+            return;
+        }
         P.fill.setColor(a(color));
         c.drawPath(path, P.fill);
     }
@@ -78,11 +98,16 @@ final class CarArt {
         c.translate(x, y);
         c.rotate((float) Math.toDegrees(heading));
         c.scale(LEN[model], WID[model]);
-        switch (FAM[model]) {
-            case 0: open(P, c, color, STR[model]); break;
-            case 1: gt(P, c, color, STR[model]); break;
-            default: proto(P, c, color, STR[model]); break;
+        for (int pass = 0; pass < 2; pass++) {
+            outl = pass == 0;
+            switch (FAM[model]) {
+                case 0: open(P, c, color, STR[model]); break;
+                case 1: gt(P, c, color, STR[model]); break;
+                default: proto(P, c, color, STR[model]); break;
+            }
         }
+        outl = false;
+        eyes(P, c, model);
         // brillo especular: la luz llega de arriba a la izquierda y no gira con el coche
         float ch = (float) Math.cos(heading), sh = (float) Math.sin(heading);
         float lx = -2.4f * ch - 3.6f * sh, ly = 2.4f * sh - 3.6f * ch;
@@ -90,6 +115,30 @@ final class CarArt {
         rr(P, c, -3f + lx * 1.15f, ly * 1.15f - 0.5f, 9f + lx * 1.15f, ly * 1.15f + 0.5f, 0.5f, 0x4CFFFFFF);
         c.restore();
         ga = 1f;
+    }
+
+    /** Ojos grandes y cejas: cada coche tiene su caracter. */
+    private static void eyes(Painter P, Canvas c, int model) {
+        int fam = FAM[model];
+        float ex = fam == 0 ? 6.4f : (fam == 1 ? 5.6f : 10.6f);
+        float ey = fam == 0 ? 3.1f : (fam == 1 ? 3.6f : 3.5f);
+        float r = fam == 0 ? 3f : (fam == 1 ? 3.3f : 3f);
+        float b = BROW[model];
+        for (int s = -1; s <= 1; s += 2) {
+            float y = s * ey;
+            P.fill.setColor(a(Painter.INK));
+            c.drawCircle(ex, y, r + 0.9f, P.fill);
+            P.fill.setColor(a(0xFFFFFFFF));
+            c.drawCircle(ex, y, r, P.fill);
+            P.fill.setColor(a(0xFF1B2733));
+            c.drawCircle(ex + r * 0.36f, y - s * r * 0.12f, r * 0.55f, P.fill);
+            P.fill.setColor(a(0xFFFFFFFF));
+            c.drawCircle(ex + r * 0.52f, y - s * r * 0.32f, r * 0.2f, P.fill);
+            float bx = ex + r * 1.3f;
+            P.stroke.setColor(a(Painter.INK));
+            P.stroke.setStrokeWidth(1.5f);
+            c.drawLine(bx - b * r * 0.5f, y - s * r * 0.85f, bx + b * r * 0.5f, y + s * r * 0.85f, P.stroke);
+        }
     }
 
     private static void open(Painter P, Canvas c, int col, int stripe) {

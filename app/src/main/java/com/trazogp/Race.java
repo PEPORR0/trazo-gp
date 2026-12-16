@@ -23,6 +23,7 @@ final class Race {
     static final float DRAFT_RANGE = 150f, DRAFT_SIDE = 46f, DRAFT_GAIN = 0.07f, DRAFT_TANK = 0.05f;
     static final float PAD_TIME = 1.2f, PAD_GAIN = 0.16f, OIL_TIME = 0.8f, OIL_LOSS = 0.30f;
     static final float LAUNCH_WINDOW = 0.32f, LAUNCH_TIME = 1.3f, LAUNCH_GAIN = 0.24f, FALSE_START = 1.4f;
+    static final float BURST_TIME = 2f;
     static final int TAG_NONE = 0, TAG_PERFECT = 1, TAG_FALSE = 2, TAG_PAD = 3, TAG_OIL = 4, TAG_DRAFT = 5;
 
     static final class Racer {
@@ -52,6 +53,12 @@ final class Race {
         float tagT;             // tiempo que queda de mostrarlo
         boolean early, launched;
         int inItem = -1;        // objeto de pista sobre el que esta el coche
+        int perk = -1;          // coche cuya habilidad especial esta activa (-1: ninguna)
+        float[] pk = Tier.NONE; // efectos de esa habilidad
+        float nitro = NITRO_GAIN, charge = NITRO_CHARGE, drain = NITRO_DRAIN, skidK = SKID_K;
+        float burstT;           // turbo gratis (habilidad Dragon) que queda
+        float bonus;            // bono de rango (velocidad extra)
+        int rank = 1;           // puesto actual (1 = primero)
         final Line.State st = new Line.State();   // estado para dibujar (con efecto del turbo)
     }
 
@@ -140,6 +147,22 @@ final class Race {
         return rc;
     }
 
+    /** Asigna la forma del coche del jugador i y, si perkOn, su habilidad especial. */
+    void setCar(int i, int model, boolean perkOn) {
+        Racer r = racers[i];
+        r.model = Math.max(0, Math.min(Car.COUNT - 1, model));
+        r.perk = perkOn ? r.model : -1;
+        r.pk = perkOn ? Tier.V[r.model] : Tier.NONE;
+        r.nitro = NITRO_GAIN * (1f + r.pk[Tier.POWER]);
+        r.charge = NITRO_CHARGE * (1f + r.pk[Tier.REGEN]);
+        r.drain = NITRO_DRAIN * (1f - r.pk[Tier.DRAIN]);
+        r.skidK = SKID_K * (1f - r.pk[Tier.SKID]);
+        r.tank = Math.max(NITRO_START, r.pk[Tier.START]);
+        r.burstT = r.pk[Tier.BURST] > 0f ? BURST_TIME : 0f;
+        r.bonus = perkOn ? Tier.BONUS[Tier.of(r.model)] : 0f;
+        sample(r);
+    }
+
     private void finishSetup() {
         for (int i = 0; i < ord.length; i++) ord[i] = i;
         for (Racer r : racers) sample(r);
@@ -156,7 +179,7 @@ final class Race {
         if (on && !r.want && (rules & Rules.LAUNCH) != 0 && !r.launched && !r.early && time < LAUNCH_WINDOW) {
             r.launched = true;                     // salida perfecta: impulso y un poco de turbo
             r.padT = LAUNCH_TIME;
-            r.padG = LAUNCH_GAIN;
+            r.padG = LAUNCH_GAIN * (1f + r.pk[Tier.LAUNCH]);
             r.tank = Math.min(1f, r.tank + 0.12f);
             tag(r, TAG_PERFECT, 1.8f);
         }
@@ -210,8 +233,8 @@ final class Race {
             if (in) { hit = k; break; }
         }
         if (hit >= 0 && hit != r.inItem) {
-            if (track.ik[hit] == 0) { r.padT = PAD_TIME; r.padG = PAD_GAIN; tag(r, TAG_PAD, 1.2f); }
-            else { r.slipT = OIL_TIME; tag(r, TAG_OIL, 1.2f); }
+            if (track.ik[hit] == 0) { r.padT = PAD_TIME; r.padG = PAD_GAIN * (1f + r.pk[Tier.PAD]); tag(r, TAG_PAD, 1.2f); }
+            else if (r.pk[Tier.SLIP] < 1f) { r.slipT = OIL_TIME * (1f - r.pk[Tier.SLIP]); tag(r, TAG_OIL, 1.2f); }
         }
         r.inItem = hit;
     }
@@ -228,7 +251,7 @@ final class Race {
     private void sample(Racer r) {
         r.line.stateAt(r.tau, r.st);
         r.latBase = r.st.lat;
-        float rate = 1f + NITRO_GAIN * r.boost;
+        float rate = 1f + r.nitro * r.boost;
         r.st.speed *= rate;
         r.st.lat = Math.min(1.5f, r.latBase * rate * rate);
     }
@@ -240,15 +263,15 @@ final class Race {
             boolean on = r.want && r.tank > 0.01f && r.finish < 0f && time > NITRO_LOCK;
             r.active = on;
             r.boost += ((on ? 1f : 0f) - r.boost) * Math.min(1f, h * 9f);
-            if (on) r.tank = Math.max(0f, r.tank - h * NITRO_DRAIN);
-            else r.tank = Math.min(1f, r.tank + h * NITRO_CHARGE);
+            if (on) r.tank = Math.max(0f, r.tank - h * r.drain);
+            else r.tank = Math.min(1f, r.tank + h * r.charge);
 
             float extra = 0f, slow = 1f;
             if (rules != 0) {
                 if ((rules & Rules.DRAFT) != 0 && r.finish < 0f) {
                     r.draft += (draftTarget(r) - r.draft) * Math.min(1f, h * 6f);
                     if (r.draft > 0.02f) {
-                        extra += DRAFT_GAIN * r.draft;
+                        extra += DRAFT_GAIN * (1f + r.pk[Tier.DRAFT]) * r.draft;
                         r.tank = Math.min(1f, r.tank + h * DRAFT_TANK * r.draft);
                         if (r.human && r.draft > 0.3f && r.tagT < 0.3f) tag(r, TAG_DRAFT, 0.4f);
                     }
@@ -260,12 +283,22 @@ final class Race {
                 if (r.slipT > 0f) { slow = 1f - OIL_LOSS * Math.min(1f, r.slipT / 0.3f); r.slipT -= h; }
             }
             if (r.tagT > 0f) r.tagT -= h;
+            if (r.perk >= 0 && r.finish < 0f) {                    // habilidad especial del coche
+                float[] pk = r.pk;
+                extra += r.bonus;
+                if (pk[Tier.COMEBACK] > 0f && r.rank > 1 && time > 2f) extra += pk[Tier.COMEBACK];
+                if (pk[Tier.LAST] > 0f && r.lapsDone >= laps - 1) extra += pk[Tier.LAST];
+                if (r.burstT > 0f && time > NITRO_LOCK) {
+                    extra += pk[Tier.BURST] * Math.min(1f, r.burstT / 0.3f);
+                    r.burstT -= h;
+                }
+            }
 
-            float gain = NITRO_GAIN * r.boost;
+            float gain = r.nitro * r.boost;
             float rate = 1f + gain;
             float latB = r.latBase * rate * rate;
             r.skid = r.boost > 0.05f && latB > 1.0f;
-            if (r.skid) rate = Math.max(SKID_MIN, rate - (latB - 1f) * SKID_K);   // se pasa de agarre: derrapa
+            if (r.skid) rate = Math.max(SKID_MIN, rate - (latB - 1f) * r.skidK);   // se pasa de agarre: derrapa
             rate = (rate + extra * Math.max(0f, 1f - r.latBase * 1.1f)) * slow;   // extras: se apagan en curva fuerte
 
             float prev = r.tau;
@@ -274,6 +307,7 @@ final class Race {
                 float f = (r.cross[r.lapsDone] - prev) / Math.max(1e-6f, r.tau - prev);
                 r.lapAt[r.lapsDone] = time - h + h * f;
                 r.lapsDone++;
+                if (r.pk[Tier.BURST] > 0f && r.lapsDone < laps) r.burstT = BURST_TIME;
             }
             if (r.finish < 0f && r.lapsDone >= laps) r.finish = r.lapAt[laps - 1];
             sample(r);
@@ -337,6 +371,7 @@ final class Race {
             while (j >= 0 && before(v, ord[j])) { ord[j + 1] = ord[j]; j--; }
             ord[j + 1] = v;
         }
+        for (int k = 0; k < ord.length; k++) racers[ord[k]].rank = k + 1;
     }
 
     /** Indices de los coches del primero al ultimo en este instante (array interno: no modificar). */

@@ -230,6 +230,10 @@ final class Input {
             g.host.save();
             return;
         }
+        if (id >= Game.B_GCAR && id < Game.B_GCAR + Car.COUNT) {
+            g.garageCar = id - Game.B_GCAR;
+            return;
+        }
         if (id >= Game.B_NAME && id < Game.B_NAME + Match.MAX) {
             int pl = id - Game.B_NAME;
             g.host.askName(pl, g.match.name(pl));

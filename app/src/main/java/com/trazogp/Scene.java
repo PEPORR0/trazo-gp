@@ -448,6 +448,16 @@ final class Scene {
             if (k.slipT > 0f && rnd.nextInt(2) == 0) {
                 g.fx.emit(s.x + rf(-8f, 8f), s.y + rf(-8f, 8f), rf(-25f, 25f), rf(-25f, 25f), 0.5f, 3.5f, 8f, 0x99202733);
             }
+            if (k.perk >= 0 && s.speed > 40f) {                          // estela del rango
+                int tier = Tier.of(k.perk);
+                if (tier >= 1 && rnd.nextInt(tier >= 4 ? 2 : (tier >= 2 ? 3 : 4)) == 0) {
+                    int col = tier == 5 ? Tier.rainbow(r.time * 1.3f + rnd.nextFloat() * 0.4f)
+                        : (tier == 4 ? (rnd.nextBoolean() ? 0xFFFFC107 : 0xFFFF6D00) : Tier.COLOR[tier]);
+                    float big = tier >= 4 ? 5.2f : 3f;
+                    g.fx.emit(s.x - ch * 18f + rf(-6f, 6f), s.y - sh * 18f + rf(-6f, 6f), -ch * 45f + rf(-30f, 30f), -sh * 45f + rf(-30f, 30f),
+                        0.55f, rf(big * 0.7f, big), -4f, 0xD0000000 | (col & 0xFFFFFF));
+                }
+            }
             if (s.zone == 1 && s.speed > 50f && rnd.nextInt(2) == 0) {
                 g.fx.emit(s.x - ch * 14f + rf(-4f, 4f), s.y - sh * 14f + rf(-4f, 4f), rf(-30f, 30f), rf(-30f, 30f), 0.5f, 3.5f, 10f, 0x88B58B4A);
             }
@@ -492,6 +502,10 @@ final class Scene {
                 c.restore();
             }
         }
+        for (int i = ord.length - 1; i >= 0; i--) {                    // aura del rango (coches con habilidad)
+            Race.Racer rcr = r.racers[ord[i]];
+            if (rcr.perk >= 0 && Tier.of(rcr.perk) >= 2) aura(c, rcr.st.x, rcr.st.y, k, Tier.of(rcr.perk), clock);
+        }
         for (int i = ord.length - 1; i >= 0; i--) {
             Race.Racer rcr = r.racers[ord[i]];
             Line.State s = rcr.st;
@@ -513,6 +527,21 @@ final class Scene {
         }
         drawTall(c);
         c.restore();
+    }
+
+    /** Resplandor bajo el coche segun su rango: azul, morado, dorado (con chispas) y arcoiris. */
+    private void aura(Canvas c, float x, float y, float k, int tier, float clock) {
+        int col = Tier.color(tier, clock) & 0xFFFFFF;
+        float pulse = 0.5f + 0.5f * (float) Math.sin(clock * 4f + tier);
+        float rad = (26f + tier * 2.2f + pulse * 3f) * k;
+        g.P.circle(c, x, y, rad, ((0x20 + tier * 6) << 24) | col);
+        g.P.ring(c, x, y, rad, 2.2f, (0x70 << 24) | col);
+        if (tier >= 4) {
+            for (int j = 0; j < 3; j++) {
+                float a = clock * 2.2f + j * 2.094f;
+                g.P.circle(c, x + (float) Math.cos(a) * rad, y + (float) Math.sin(a) * rad, 2.6f * k, 0xFFFFFFFF);
+            }
+        }
     }
 
     /** Trazo del jugador (con grosor adaptado a la pantalla) y, si ya es valido, su perfil de velocidad. */

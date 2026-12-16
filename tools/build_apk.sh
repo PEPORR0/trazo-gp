@@ -8,8 +8,8 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 PKG="com.trazogp"
 MIN_SDK=24
 TARGET_SDK=35
-VERSION_CODE="${VERSION_CODE:-3}"
-VERSION_NAME="${VERSION_NAME:-1.2}"
+VERSION_CODE="${VERSION_CODE:-4}"
+VERSION_NAME="${VERSION_NAME:-1.3}"
 KS_PASS="trazogp123"
 
 [ -d "$SDK" ] || { echo "No encuentro el SDK de Android en: $SDK"; exit 1; }
@@ -45,7 +45,7 @@ echo "== 2/6 Manifiesto y enlace de recursos"
 sed "s|<manifest |<manifest package=\"$PKG\" |" "$ROOT/app/src/main/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" --manifest "$OUT/AndroidManifest.xml" \
   --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" \
-  --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" "$OUT/res.zip"
+  --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" -A "$ROOT/app/src/main/assets" "$OUT/res.zip"
 
 echo "== 3/6 Compilar Java"
 find "$ROOT/app/src/main/java" -name '*.java' > "$OUT/sources.txt"
