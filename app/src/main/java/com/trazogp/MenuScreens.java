@@ -1,5 +1,6 @@
 package com.trazogp;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 
@@ -83,7 +84,13 @@ final class MenuScreens {
         iconOut(c, Widgets.ICON_GEAR, 110f, 42f, 30f, 0xFFFFFFFF);
         W.coins(c, 708f, 42f, true);
 
+        Bitmap mascot = Sprites.get("logo_car");                    // el coche-personaje del icono, junto al titulo
         float w1 = P.textW("TRAZO ", 108f), w2 = P.textW("GP", 108f), lx = cx - (w1 + w2) / 2f;
+        if (mascot != null) {
+            float mw = 126f, gap = 6f, b0 = cx - (mw + gap + w1 + w2) / 2f;
+            Sprites.drawCentered(c, mascot, b0 + mw / 2f, 126f + 2.5f * (float) Math.sin(g.clock * 2.2f), mw, -4f + 3f * (float) Math.sin(g.clock * 1.5f));
+            lx = b0 + mw + gap;
+        }
         P.outText(c, "TRAZO ", lx, 138f, 108f, 0xFFE67E00, Paint.Align.LEFT);
         P.outText(c, "GP", lx + w1, 138f, 108f, 0xFFB35A00, Paint.Align.LEFT);
         P.outText(c, "TRAZO ", lx, 128f, 108f, 0xFFFFFFFF, Paint.Align.LEFT);
@@ -372,7 +379,7 @@ final class MenuScreens {
         hud.button(c, Game.B_RULES, 20f, 396f, 700f, 454f, nr > 0 ? "REGLAS EXTRA  ·  " + nr + " activas" : "REGLAS EXTRA", 0xFF6A1B9A, 28f);
         hud.button(c, Game.B_HELP, 20f, 464f, 700f, 522f, "CÓMO SE JUEGA", 0xFF1E88E5, 28f);
         hud.button(c, Game.B_RESET, 20f, 532f, 700f, 590f, "BORRAR PROGRESO", 0xFF8E2A2A, 26f);
-        P.text(c, "Trazo GP · versión 1.3", 360f, 626f, 21f, 0xFFD6ECFA, Paint.Align.CENTER);
+        P.text(c, "Trazo GP · versión 1.4", 360f, 626f, 21f, 0xFFD6ECFA, Paint.Align.CENTER);
         P.text(c, "Tus monedas, coches y estrellas se guardan en este teléfono", 360f, 660f, 20f, 0xFFD6ECFA, Paint.Align.CENTER);
         P.text(c, "Letra: Lilita One (licencia SIL Open Font License)", 360f, 692f, 18f, 0xFF9CCBE6, Paint.Align.CENTER);
         W.end(c);

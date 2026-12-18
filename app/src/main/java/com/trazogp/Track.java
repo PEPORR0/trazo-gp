@@ -178,7 +178,7 @@ final class Track {
     private void buildDecor() {
         Random rnd = new Random(seed);
         float pad = limit + 230f;
-        int tries = 420, cap = 90;
+        int tries = theme == 3 ? 420 : 900, cap = theme == 3 ? 90 : 190;
         float[] ax = new float[cap], ay = new float[cap], ar = new float[cap];
         int[] ak = new int[cap];
         int cnt = 0;
@@ -189,7 +189,7 @@ final class Track {
             float kq = rnd.nextFloat();
             int kind = kq < 0.58f ? 0 : (kq < 0.82f ? 1 : 2);
             if (theme == 3 && kind == 2) kind = 0;
-            float rad = kind == 0 ? 14f + rnd.nextFloat() * 14f : (kind == 1 ? 8f + rnd.nextFloat() * 6f : 11f + rnd.nextFloat() * 10f);
+            float rad = kind == 0 ? (theme == 3 ? 14f + rnd.nextFloat() * 14f : 18f + rnd.nextFloat() * 15f) : (kind == 1 ? 8f + rnd.nextFloat() * 6f : 11f + rnd.nextFloat() * 10f);
             float best = Float.MAX_VALUE;
             for (int i = 0; i < n; i++) {
                 float dx = px - cx[i], dy = py - cy[i];
@@ -287,7 +287,7 @@ final class Track {
     private void buildBuildings() {
         Random rnd = new Random(seed * 31L + 7L);
         boolean city = theme == 3;
-        int cap = city ? 96 : 20;
+        int cap = city ? 96 : 12;
         float[][] b = new float[cap][6];
         int cnt = 0;
         float lvMin = city ? 1.5f : 0.7f, lvMax = city ? 4.3f : 1.3f;

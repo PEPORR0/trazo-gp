@@ -10,14 +10,14 @@ import android.graphics.Path;
  */
 final class Urban {
     private static final int[][] WALLS = {
-        {0xFFE8DCC0, 0xFFF2EFE6, 0xFFC98A6B, 0xFFB8CBD9},          // hierba: casas
-        {0xFFE2C48F, 0xFFD6B079, 0xFFEBD3A6, 0xFFC99A66},          // desierto: adobe
-        {0xFF8C6239, 0xFF6F4A2C, 0xFFA27B4F, 0xFF7B5532},          // nieve: cabanas
+        {0xFFF1E2BD, 0xFFF7EFD8, 0xFFE0A77C, 0xFFE9D3A0},          // hierba: casas calidas
+        {0xFFE9C98F, 0xFFDDB57A, 0xFFF0D9AB, 0xFFD3A068},          // desierto: adobe
+        {0xFF9A6B3C, 0xFF7E5530, 0xFFB08254, 0xFF8A5E37},          // nieve: cabanas de madera
         {0xFF343C4E, 0xFF3D4560, 0xFF2A3445, 0xFF433853}           // ciudad de noche
     };
     private static final int[][] ROOFS = {
-        {0xFFB9503A, 0xFF8E3B34, 0xFF59616B, 0xFF6E4B3A},
-        {0xFFCDAA78, 0xFFB98A57, 0xFFEDE0C4, 0xFF3A8D8C},
+        {0xFFC9553A, 0xFFB5443A, 0xFF4F7D9E, 0xFF8A5A3C},
+        {0xFFD9B27C, 0xFFC99A62, 0xFFF1E3C6, 0xFF3A8D8C},
         {0xFFF4F8FC, 0xFFE7EEF5, 0xFFD8E4EE, 0xFFF0F5FA},
         {0xFF5A6272, 0xFF68707F, 0xFF70627C, 0xFF566A70}
     };
@@ -184,7 +184,7 @@ final class Urban {
             tx[q] = camX + (bx[q] - camX) * (1f + f);
             ty[q] = camY + (by[q] - camY) * (1f + f);
         }
-        int floors = city ? Math.max(2, Math.round(lvl * 2.6f)) : (lvl > 1.05f ? 2 : 1);
+        int floors = city ? Math.max(2, Math.round(lvl * 2.6f)) : 1;
         boolean wantNeon = city && detail && (hs % 5) < 2;
         warm.reset(); cool.reset(); dark.reset();
         int bestWall = -1;
@@ -313,7 +313,7 @@ final class Urban {
             c.drawPath(poly, fill);
             if (detail) {
                 float ux = tx[1] - tx[0], uy = ty[1] - ty[0], vx = tx[3] - tx[0], vy = ty[3] - ty[0];
-                for (int k = 0; k < 2; k++) {                                       // aparatos de aire acondicionado
+                for (int k = 0; k < (th == 3 ? 2 : 0); k++) {                       // aparatos de aire acondicionado (solo ciudad)
                     float a = 0.22f + 0.5f * (((hs >> (3 + k * 3)) & 7) / 7f), b = 0.25f + 0.5f * (((hs >> (6 + k * 3)) & 7) / 7f);
                     float px = tx[0] + ux * a + vx * b, py = ty[0] + uy * a + vy * b;
                     float s = Math.min(bw, bd) * 0.16f;

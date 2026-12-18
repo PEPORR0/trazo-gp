@@ -38,6 +38,11 @@ final class GameView extends View implements Game.Host {
         } catch (Throwable t) {
             Painter.FONT = null;
         }
+        try {
+            Tex.assets = a.getAssets();
+        } catch (Throwable t) {
+            Tex.assets = null;
+        }
         game = new Game(this, store.load());
         errPaint.setColor(0xFFFF5252);
         errPaint.setTextSize(30f);

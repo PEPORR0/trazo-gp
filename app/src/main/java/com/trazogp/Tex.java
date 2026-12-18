@@ -1,7 +1,10 @@
 package com.trazogp;
 
+import android.content.res.AssetManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
+import android.graphics.Matrix;
 import android.graphics.Shader;
 
 import java.util.Random;
@@ -47,15 +50,64 @@ final class Tex {
         return sideShader;
     }
 
-    private static final Bitmap[] ground = new Bitmap[4], asphalt = new Bitmap[4], gravel = new Bitmap[4];
-    private static final BitmapShader[] gShader = new BitmapShader[4], aShader = new BitmapShader[4], rShader = new BitmapShader[4];
+    private static final Bitmap[] ground = new Bitmap[4], asphalt = new Bitmap[4], gravel = new Bitmap[4], road = new Bitmap[4];
+    private static final BitmapShader[] gShader = new BitmapShader[4], aShader = new BitmapShader[4], rShader = new BitmapShader[4],
+        dShader = new BitmapShader[4];
+
+    /** Gestor de assets (lo pone GameView). Sin el, o si falta un archivo, se usan las texturas procedurales. */
+    static AssetManager assets;
+
+    static Bitmap asset(String name) {
+        if (assets == null) return null;
+        java.io.InputStream in = null;
+        try {
+            in = assets.open(name);
+            return BitmapFactory.decodeStream(in);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (in != null) {
+                try { in.close(); } catch (Throwable ignored) { }
+            }
+        }
+    }
+
+    /** Textura que cubre 'units' unidades de mundo por lado, sea cual sea su resolucion. */
+    private static BitmapShader covering(Bitmap b, float units) {
+        BitmapShader s = new BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        Matrix m = new Matrix();
+        float k = units / b.getWidth();
+        m.setScale(k, k);
+        s.setLocalMatrix(m);
+        return s;
+    }
 
     static BitmapShader ground(int theme) {
         if (gShader[theme] == null) {
-            ground[theme] = makeGround(theme);
-            gShader[theme] = new BitmapShader(ground[theme], Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            Bitmap a = asset("art/ground" + theme + ".jpg");
+            if (a != null) {
+                ground[theme] = a;
+                gShader[theme] = covering(a, 512f);
+            } else {
+                ground[theme] = makeGround(theme);
+                gShader[theme] = new BitmapShader(ground[theme], Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            }
         }
         return gShader[theme];
+    }
+
+    /** Superficie del camino: tierra, arena compactada, nieve pisada o asfalto (textura de assets; si falta, la procedural). */
+    static BitmapShader road(int theme) {
+        if (dShader[theme] == null) {
+            Bitmap a = asset("art/road" + theme + ".jpg");
+            if (a != null) {
+                road[theme] = a;
+                dShader[theme] = covering(a, 256f);
+            } else {
+                return asphalt(theme);
+            }
+        }
+        return dShader[theme];
     }
 
     static BitmapShader asphalt(int theme) {

@@ -243,6 +243,17 @@ final class Scene {
                 float x = t.decX[i], y = t.decY[i], r = t.decR[i];
                 if (x + r + 50f < vis[0] || x - r - 50f > vis[2] || y + r + 50f < vis[1] || y - r - 50f > vis[3]) continue;
                 int k = t.decK[i];
+                Bitmap sp = Sprites.pick(th, k, i);
+                if (sp != null) {                                       // arbol, arbusto o roca ya dibujado
+                    if (pass == 0) {
+                        if (k == 0) softShadow(c, x + r * 0.75f, y + r * 1.05f, r * 2.0f, r * 1.25f);
+                        else softShadow(c, x + r * 0.32f, y + r * 0.46f, r * 1.25f, r * 0.95f);
+                    } else {
+                        lean(x, y, k == 0 ? 0.05f : 0.02f, r * (k == 0 ? 1.2f : 0.6f));
+                        Sprites.draw(c, sp, x + leanX, y + leanY, r * (k == 0 ? 1.75f : 1.3f));
+                    }
+                    continue;
+                }
                 boolean palm = k == 0 && (th == 1 || th == 3);
                 if (pass == 0) {
                     if (palm) urban.palm(c, x + r * 0.95f, y + r * 1.15f, r * 1.3f, i * 0.7f, 0x2C000000, 0x00000000);
@@ -327,6 +338,90 @@ final class Scene {
                         break;
                 }
             }
+            drawFlags(c, t, pass);
+        }
+    }
+
+    // ------------------------------------------------------------------ banderines y sombras suaves
+
+    private static final int[] FLAG = {0xFFE53935, 0xFFFDD835, 0xFF1E88E5, 0xFF43A047, 0xFFFB8C00};
+    private final Paint shPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Track flagTrack;
+    private float[] flagX = new float[0], flagY = new float[0];
+    private int[] flagC = new int[0];
+
+    {
+        shPaint.setShader(new RadialGradient(0f, 0f, 1f, new int[] {0x8A000000, 0x5E000000, 0x00000000}, new float[] {0f, 0.55f, 1f},
+            Shader.TileMode.CLAMP));
+    }
+
+    /** Sombra blanda alargada hacia donde cae la luz (abajo a la derecha). */
+    private void softShadow(Canvas c, float x, float y, float rx, float ry) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(56f);
+        c.scale(rx, ry);
+        c.drawCircle(0f, 0f, 1f, shPaint);
+        c.restore();
+    }
+
+    /** Banderines de colores plantados por fuera de la valla, a ratos y alternando lados. */
+    private void buildFlags(Track t) {
+        flagTrack = t;
+        float[] fx2 = new float[80], fy2 = new float[80];
+        int[] fc2 = new int[80];
+        int cnt = 0;
+        if (t.theme != 3) {
+            Random r = new Random(t.seed * 131L + 17L);
+            float off = t.limit + 28f;
+            int n = t.n;
+            int i = Math.round(r.nextFloat() * 24f);
+            while (i < n && cnt < 80) {
+                int side = r.nextBoolean() ? 1 : -1;
+                float x = t.cx[i] + t.nx[i] * off * side, y = t.cy[i] + t.ny[i] * off * side;
+                float best = Float.MAX_VALUE;
+                for (int q = 0; q < n; q += 2) {
+                    float dx = x - t.cx[q], dy = y - t.cy[q];
+                    best = Math.min(best, dx * dx + dy * dy);
+                }
+                boolean ok = Math.sqrt(best) > off - 6f;
+                if (ok && t.hasStand && PathUtil.dist(x, y, t.standX, t.standY) < 110f) ok = false;
+                if (ok) {
+                    fx2[cnt] = x;
+                    fy2[cnt] = y;
+                    fc2[cnt] = (cnt + r.nextInt(2)) % FLAG.length;
+                    cnt++;
+                }
+                i += Math.round((130f + r.nextFloat() * 110f) / Track.DS);
+            }
+        }
+        flagX = java.util.Arrays.copyOf(fx2, cnt);
+        flagY = java.util.Arrays.copyOf(fy2, cnt);
+        flagC = java.util.Arrays.copyOf(fc2, cnt);
+    }
+
+    private void drawFlags(Canvas c, Track t, int pass) {
+        if (t.theme == 3) return;
+        if (flagTrack != t) buildFlags(t);
+        Painter P = g.P;
+        for (int i = 0; i < flagX.length; i++) {
+            float x = flagX[i], y = flagY[i];
+            if (x < vis[0] - 40f || x > vis[2] + 40f || y < vis[1] - 40f || y > vis[3] + 40f) continue;
+            if (pass == 0) {
+                P.line(c, x + 1f, y + 1f, x + 13f, y + 20f, 5.5f, 0x2A000000);
+                continue;
+            }
+            lean(x, y, 0.08f, 20f);
+            float tx = x + leanX, ty = y + leanY;
+            float ml = (float) Math.sqrt(leanX * leanX + leanY * leanY);
+            if (ml < 7f) {                                              // siempre se ve algo de asta, aunque este bajo la camara
+                float dx = x - cam.cx, dy = y - cam.cy, dl = (float) Math.sqrt(dx * dx + dy * dy);
+                if (dl > 1e-3f) { tx = x + dx / dl * 7f; ty = y + dy / dl * 7f; }
+            }
+            P.line(c, x, y, tx, ty, 1.8f, 0xFF2A2A2A);
+            float ax = x + (tx - x) * 0.28f, ay = y + (ty - y) * 0.28f;
+            P.line(c, ax, ay, tx, ty, 7.5f, FLAG[flagC[i]]);
+            P.line(c, ax, ay, tx, ty, 2.4f, 0xFFF5F5F5);
         }
     }
 
@@ -458,8 +553,14 @@ final class Scene {
                         0.55f, rf(big * 0.7f, big), -4f, 0xD0000000 | (col & 0xFFFFFF));
                 }
             }
+            int th = camTrack != null ? camTrack.theme : 3;
             if (s.zone == 1 && s.speed > 50f && rnd.nextInt(2) == 0) {
-                g.fx.emit(s.x - ch * 14f + rf(-4f, 4f), s.y - sh * 14f + rf(-4f, 4f), rf(-30f, 30f), rf(-30f, 30f), 0.5f, 3.5f, 10f, 0x88B58B4A);
+                g.fx.emit(s.x - ch * 14f + rf(-4f, 4f), s.y - sh * 14f + rf(-4f, 4f), rf(-30f, 30f), rf(-30f, 30f), 0.5f, 3.5f, 10f,
+                    th == 2 ? 0x88F4F8FF : (th == 1 ? 0x88D9B87A : 0x88B58B4A));
+            }
+            if (th != 3 && s.zone == 0 && s.speed > 110f && rnd.nextInt(3) == 0) {          // polvo del camino
+                g.fx.emit(s.x - ch * 15f + rf(-5f, 5f), s.y - sh * 15f + rf(-5f, 5f), -ch * 25f + rf(-18f, 18f), -sh * 25f + rf(-18f, 18f),
+                    0.6f, 2.6f, 15f, th == 0 ? 0x66B79A6C : (th == 1 ? 0x66E6CB92 : 0x77FFFFFF));
             }
         }
     }

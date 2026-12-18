@@ -1,309 +1,253 @@
 #!/usr/bin/env python3
-"""Genera el icono de Trazo GP: casco de carreras 3D brillante (diseno original) sobre fibra de carbono con marco dorado."""
-import math, os, sys
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageChops
+"""Genera el icono de Trazo GP (v1.4): coche de carreras con ojos saliendo de un fondo de rayos.
+Diseno ORIGINAL (no copia ningun personaje ni icono existente). Dibujo vectorial (SVG) -> PNG con rsvg-convert.
 
-W = 1024
-SS = 2
-K = W * SS / 1000.0
+Uso: python3 tools/make_icon.py [carpeta_app_src_main]   (por defecto app/src/main junto a este script)
+Escribe: res/drawable-nodpi/ic_launcher_{bg,fg}.png, res/mipmap-*/ic_launcher.png, assets/art/logo_car.png
+"""
+import math, os, subprocess, sys, tempfile
+from PIL import Image, ImageDraw
 
+NAVY = '#0B1F4D'
 
-def catmull(points, samples=20):
-    pts = np.array(points, float)
-    n = len(pts)
+# ----------------------------------------------------------------------------------------------- fondo de rayos
+
+def burst_svg(cx=512, cy=500, rays=22, c0='#1760DC', c1='#3E9FFF', glow=('#FFFFFF', '#E4F6FF', '#9ED8FF'), vig='#04134A'):
     out = []
-    for i in range(n):
-        p0, p1, p2, p3 = pts[(i - 1) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
-        for t in np.linspace(0, 1, samples, endpoint=False):
-            t2, t3 = t * t, t * t * t
-            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
-    return np.array(out)
+    step = 360.0 / rays
+    R = 1800
+    for i in range(rays):
+        a0 = math.radians(i * step - 90)
+        a1 = math.radians(i * step - 90 + step * 0.5)
+        pts = [(cx, cy), (cx + R * math.cos(a0), cy + R * math.sin(a0)), (cx + R * math.cos(a1), cy + R * math.sin(a1))]
+        out.append('<polygon points="%s" fill="%s"/>' % (' '.join('%.1f,%.1f' % p for p in pts), c1))
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
+        '<defs>'
+        '<radialGradient id="glow" cx="%d" cy="%d" r="620" gradientUnits="userSpaceOnUse">'
+        '<stop offset="0" stop-color="%s" stop-opacity="1"/>'
+        '<stop offset="0.2" stop-color="%s" stop-opacity="0.92"/>'
+        '<stop offset="0.5" stop-color="%s" stop-opacity="0.38"/>'
+        '<stop offset="1" stop-color="%s" stop-opacity="0"/></radialGradient>'
+        '<radialGradient id="vig" cx="512" cy="512" r="780" gradientUnits="userSpaceOnUse">'
+        '<stop offset="0.5" stop-color="%s" stop-opacity="0"/>'
+        '<stop offset="1" stop-color="%s" stop-opacity="0.70"/></radialGradient>'
+        '</defs>'
+        '<rect width="1024" height="1024" fill="%s"/>%s'
+        '<rect width="1024" height="1024" fill="url(#vig)"/>'
+        '<rect width="1024" height="1024" fill="url(#glow)"/>'
+        '</svg>' % (cx, cy, glow[0], glow[1], glow[2], glow[2], vig, vig, c0, ''.join(out)))
+
+# ----------------------------------------------------------------------------------------------- el coche (vista frontal)
+
+def sparkle(x, y, r, fill='#FFFFFF'):
+    k = r * 0.22
+    d = 'M%.1f %.1f Q%.1f %.1f %.1f %.1f Q%.1f %.1f %.1f %.1f Q%.1f %.1f %.1f %.1f Q%.1f %.1f %.1f %.1fZ' % (
+        x, y - r, x + k, y - k, x + r, y, x + k, y + k, x, y + r, x - k, y + k, x - r, y, x - k, y - k, x, y - r)
+    return '<path d="%s" fill="%s"/>' % (d, fill)
 
 
-def smooth_open(points, samples=20):
-    pts = np.array(points, float)
-    pts = np.vstack([pts[0] * 2 - pts[1], pts, pts[-1] * 2 - pts[-2]])
-    out = []
-    for i in range(1, len(pts) - 2):
-        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[i + 1], pts[i + 2]
-        for t in np.linspace(0, 1, samples, endpoint=False):
-            t2, t3 = t * t, t * t * t
-            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
-    out.append(pts[-2])
-    return np.array(out)
+def car_defs():
+    return (
+        '<linearGradient id="body" x1="0" y1="340" x2="0" y2="800" gradientUnits="userSpaceOnUse">'
+        '<stop offset="0" stop-color="#FF7A5C"/><stop offset="0.35" stop-color="#F63A32"/>'
+        '<stop offset="1" stop-color="#B3162B"/></linearGradient>'
+        '<linearGradient id="wing" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#FFE678"/><stop offset="1" stop-color="#FFB000"/></linearGradient>'
+        '<linearGradient id="tire" x1="0" y1="0" x2="1" y2="0">'
+        '<stop offset="0" stop-color="#3A4678"/><stop offset="0.35" stop-color="#1B2142"/>'
+        '<stop offset="1" stop-color="#0D1230"/></linearGradient>'
+        '<radialGradient id="lamp" cx="0.38" cy="0.35" r="0.75">'
+        '<stop offset="0" stop-color="#FFFFFF"/><stop offset="0.35" stop-color="#FFF08A"/>'
+        '<stop offset="1" stop-color="#FFB300"/></radialGradient>'
+        '<radialGradient id="eye" cx="0.4" cy="0.34" r="0.8">'
+        '<stop offset="0" stop-color="#FFFFFF"/><stop offset="0.7" stop-color="#F4F7FF"/>'
+        '<stop offset="1" stop-color="#C9D6F2"/></radialGradient>'
+        '<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.75"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>'
+        '<filter id="blur" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="16"/></filter>'
+        '<path id="bodyp" d="M 340 410 C 340 372 372 352 420 352 L 604 352 C 652 352 684 372 684 410 '
+        'C 690 490 742 566 772 640 C 786 678 782 730 752 762 C 732 782 702 792 662 792 '
+        'L 362 792 C 322 792 292 782 272 762 C 242 730 238 678 252 640 C 282 566 334 490 340 410 Z"/>'
+        '<path id="mouthp" d="M 350 590 Q 512 650 674 590 Q 650 770 512 772 Q 374 770 350 590 Z"/>'
+        '<clipPath id="bodyclip"><use href="#bodyp"/></clipPath>'
+        '<clipPath id="mouthclip"><use href="#mouthp"/></clipPath>'
+        '<clipPath id="eyeL"><circle cx="412" cy="418" r="98"/></clipPath>'
+        '<clipPath id="eyeR"><circle cx="612" cy="418" r="98"/></clipPath>')
 
 
-def mask_poly(pts):
-    img = Image.new('L', (W * SS, W * SS), 0)
-    ImageDraw.Draw(img).polygon([(float(x) * K, float(y) * K) for x, y in pts], fill=255)
-    return np.asarray(img.resize((W, W), Image.LANCZOS), np.float32) / 255.0
+def wheel(x, flip=False):
+    # neumatico visto de frente: rectangulo alto con surcos
+    y0, h, w = 528, 282, 132
+    g = ['<rect x="%d" y="%d" width="%d" height="%d" rx="44" fill="url(#tire)" stroke="%s" stroke-width="20" stroke-linejoin="round"/>' % (x, y0, w, h, NAVY)]
+    for k in range(1, 5):
+        yy = y0 + h * k / 5.0
+        g.append('<path d="M %d %.1f H %d" stroke="#4B5890" stroke-width="7" stroke-linecap="round" opacity="0.8"/>' % (x + 22, yy, x + w - 22))
+    g.append('<path d="M %d %d Q %d %d %d %d" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="10" fill="none" stroke-linecap="round"/>' % (
+        x + 26, y0 + 70, x + 26, y0 + 34, x + 52, y0 + 28))
+    return ''.join(g)
 
 
-def mask_line(pts, width):
-    img = Image.new('L', (W * SS, W * SS), 0)
-    d = ImageDraw.Draw(img)
-    p = [(float(x) * K, float(y) * K) for x, y in pts]
-    d.line(p, fill=255, width=int(width * K), joint='curve')
-    r = width * K / 2
-    for q in (p[0], p[-1]):
-        d.ellipse([q[0] - r, q[1] - r, q[0] + r, q[1] + r], fill=255)
-    return np.asarray(img.resize((W, W), Image.LANCZOS), np.float32) / 255.0
+def car_group():
+    g = []
+    # sombra en el suelo
+    g.append('<ellipse cx="512" cy="846" rx="372" ry="34" fill="#031035" opacity="0.5" filter="url(#blur)"/>')
+    # alerón trasero (detras de todo)
+    g.append('<rect x="432" y="262" width="28" height="140" fill="#2A3F7A" stroke="%s" stroke-width="16"/>' % NAVY)
+    g.append('<rect x="564" y="262" width="28" height="140" fill="#2A3F7A" stroke="%s" stroke-width="16"/>' % NAVY)
+    g.append('<rect x="246" y="206" width="532" height="64" rx="30" fill="url(#wing)" stroke="%s" stroke-width="20" stroke-linejoin="round"/>' % NAVY)
+    for x in (236, 766):
+        g.append('<rect x="%d" y="176" width="34" height="132" rx="16" fill="#F63A32" stroke="%s" stroke-width="16"/>' % (x, NAVY))
+    g.append('<path d="M 282 226 H 742" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="9" stroke-linecap="round"/>')
+    # ruedas
+    g.append(wheel(122))
+    g.append(wheel(770))
+    # carroceria
+    g.append('<use href="#bodyp" fill="url(#body)" stroke="%s" stroke-width="24" stroke-linejoin="round"/>' % NAVY)
+    # sombreado y brillos dentro de la carroceria
+    g.append('<g clip-path="url(#bodyclip)">'
+             '<ellipse cx="512" cy="860" rx="420" ry="120" fill="#6A0F2A" opacity="0.40"/>'
+             '<path d="M 300 800 C 280 700 290 600 330 520" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="22" fill="none" stroke-linecap="round"/>'
+             '<path d="M 724 800 C 744 700 734 600 694 520" stroke="#6A0F2A" stroke-opacity="0.35" stroke-width="26" fill="none" stroke-linecap="round"/>'
+             '<rect x="480" y="500" width="64" height="100" fill="#FFFFFF" opacity="0.0"/>'
+             '</g>')
+    # franjas blancas de carrera en la frente (entre los ojos y el cap)
+    g.append('<g clip-path="url(#bodyclip)">'
+             '<path d="M 486 500 L 486 596" stroke="#FFFFFF" stroke-width="16" opacity="0.95"/>'
+             '<path d="M 538 500 L 538 596" stroke="#FFFFFF" stroke-width="16" opacity="0.95"/>'
+             '</g>')
+    # faros
+    for x in (290, 734):
+        g.append('<circle cx="%d" cy="648" r="42" fill="#FFFFFF" opacity="0.25"/>' % x)
+        g.append('<circle cx="%d" cy="648" r="34" fill="url(#lamp)" stroke="%s" stroke-width="14"/>' % (x, NAVY))
+        g.append('<circle cx="%d" cy="640" r="9" fill="#FFFFFF" opacity="0.95"/>' % (x - 8))
+    # boca: sonrisa enorme con dientes (parrilla cromada) y lengua
+    g.append('<use href="#mouthp" fill="%s"/>' % NAVY)
+    g.append('<g clip-path="url(#mouthclip)">'
+             '<path d="M 330 560 Q 512 628 694 560 L 694 640 Q 512 700 330 640 Z" fill="#FFFFFF"/>'
+             '<path d="M 330 640 Q 512 700 694 640 L 694 656 Q 512 716 330 656 Z" fill="#B7C6E6"/>'
+             '<ellipse cx="512" cy="760" rx="92" ry="44" fill="#FF6F86"/>'
+             '<ellipse cx="512" cy="748" rx="60" ry="14" fill="#FFFFFF" opacity="0.25"/>'
+             '</g>')
+    for k in range(-3, 4):
+        x = 512 + k * 50
+        ytop = 560 + 70 * (1 - ((x - 512) / 162.0) ** 2) * 0.0
+        g.append('<path d="M %d 588 V 662" stroke="%s" stroke-width="9" clip-path="url(#mouthclip)"/>' % (x + 25, NAVY))
+    g.append('<use href="#mouthp" fill="none" stroke="%s" stroke-width="20" stroke-linejoin="round"/>' % NAVY)
+    # ojos
+    for cx, clip in ((412, 'eyeL'), (612, 'eyeR')):
+        g.append('<circle cx="%d" cy="418" r="98" fill="url(#eye)" stroke="%s" stroke-width="20"/>' % (cx, NAVY))
+        px = cx + (22 if cx < 512 else -22)
+        g.append('<g clip-path="url(#%s)">' % clip)
+        g.append('<circle cx="%d" cy="444" r="50" fill="%s"/>' % (px, NAVY))
+        g.append('<circle cx="%d" cy="444" r="34" fill="#16306E"/>' % px)
+        g.append('<circle cx="%d" cy="424" r="17" fill="#FFFFFF"/>' % (px - 14))
+        g.append('<circle cx="%d" cy="466" r="8" fill="#FFFFFF" opacity="0.9"/>' % (px + 16))
+        # parpado decidido (color de carroceria) en diagonal hacia el centro
+        if cx < 512:
+            lid = 'M 300 300 L 540 300 L 540 376 L 300 346 Z'
+            ln = 'M 312 346 L 524 376'
+        else:
+            lid = 'M 724 300 L 484 300 L 484 376 L 724 346 Z'
+            ln = 'M 712 346 L 500 376'
+        g.append('<path d="%s" fill="#F63A32"/>' % lid)
+        g.append('<path d="%s" stroke="%s" stroke-width="20" stroke-linecap="round"/>' % (ln, NAVY))
+        g.append('</g>')
+        g.append('<circle cx="%d" cy="418" r="98" fill="none" stroke="%s" stroke-width="20"/>' % (cx, NAVY))
+    # alerón delantero
+    g.append('<rect x="206" y="776" width="612" height="58" rx="28" fill="url(#wing)" stroke="%s" stroke-width="20" stroke-linejoin="round"/>' % NAVY)
+    for x in (190, 800):
+        g.append('<rect x="%d" y="742" width="34" height="108" rx="16" fill="#F63A32" stroke="%s" stroke-width="16"/>' % (x, NAVY))
+    g.append('<path d="M 246 796 H 770" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="9" stroke-linecap="round"/>')
+    # brillo de la carroceria (arriba a la izquierda)
+    g.append('<path d="M 362 372 C 388 358 430 356 466 358" stroke="#FFFFFF" stroke-opacity="0.0" stroke-width="12" fill="none"/>')
+    # destellos
+    g.append(sparkle(196, 360, 40))
+    g.append(sparkle(840, 330, 30))
+    g.append(sparkle(880, 600, 26))
+    return ''.join(g)
 
 
-def blur(a, sigma):
-    fx = np.fft.fftfreq(a.shape[1])[None, :]
-    fy = np.fft.fftfreq(a.shape[0])[:, None]
-    g = np.exp(-2 * (math.pi ** 2) * sigma * sigma * (fx * fx + fy * fy))
-    return np.real(np.fft.ifft2(np.fft.fft2(a) * g)).astype(np.float32)
+def car_svg(scale=1.0, dx=0, dy=0, viewbox='0 0 1024 1024', size=1024):
+    w = h = size
+    vb = viewbox.split()
+    if viewbox != '0 0 1024 1024':
+        w = int(size)
+        h = int(round(size * float(vb[3]) / float(vb[2])))
+    tf = 'translate(%.2f %.2f) scale(%.4f) translate(-512 -520)' % (512 + dx, 512 + dy, scale)
+    return ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="%d" height="%d" viewBox="%s">'
+            '<defs>%s</defs><g transform="%s">%s</g></svg>' % (w, h, viewbox, car_defs(), tf, car_group()))
 
 
-def shift(a, dx, dy):
-    out = np.zeros_like(a)
-    h, w = a.shape[:2]
-    xs, xd = (slice(0, w - dx), slice(dx, w)) if dx >= 0 else (slice(-dx, w), slice(0, w + dx))
-    ys, yd = (slice(0, h - dy), slice(dy, h)) if dy >= 0 else (slice(-dy, h), slice(0, h + dy))
-    out[yd, xd] = a[ys, xs]
-    return out
+def car_only_svg(size=1024):
+    """El coche sin transformar (para el logo del menu), con viewBox ajustado al dibujo."""
+    return ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="%d" height="%d" viewBox="90 140 844 740">'
+            '<defs>%s</defs>%s</svg>' % (size, int(size * 740 / 844), car_defs(), car_group()))
 
 
-def col(hexv):
-    return np.array([(hexv >> 16) & 255, (hexv >> 8) & 255, hexv & 255], np.float32) / 255.0
+# ----------------------------------------------------------------------------------------------- utilidades
+
+def render(svg, path, w=None, h=None):
+    with tempfile.NamedTemporaryFile('w', suffix='.svg', delete=False) as f:
+        f.write(svg)
+        tmp = f.name
+    cmd = ['rsvg-convert', tmp, '-o', path]
+    if w:
+        cmd += ['-w', str(w)]
+    if h:
+        cmd += ['-h', str(h)]
+    subprocess.check_call(cmd)
+    os.unlink(tmp)
 
 
-def mix(a, b, t):
-    return a * (1 - t) + b * t
+def rounded_mask(size, radius_frac=0.225):
+    m = Image.new('L', (size * 4, size * 4), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, size * 4 - 1, size * 4 - 1], radius=int(size * 4 * radius_frac), fill=255)
+    return m.resize((size, size), Image.LANCZOS)
 
 
-def helmet():
-    yy, xx = np.mgrid[0:W, 0:W].astype(np.float32)
-    shell = catmull([(120, 600), (105, 480), (140, 360), (220, 245), (340, 160), (480, 122), (620, 130), (740, 185), (835, 275),
-                     (890, 380), (905, 480), (895, 575), (880, 650), (850, 715), (790, 760), (690, 775), (560, 770), (430, 752),
-                     (300, 725), (200, 680)])
-    M = mask_poly(shell)
-    visor = catmull([(548, 345), (640, 305), (760, 300), (850, 332), (897, 398), (907, 455), (884, 500), (800, 516), (700, 522),
-                     (612, 516), (556, 474), (534, 410)])
-    V = mask_poly(visor)
-    Vseal = np.clip(blur(V, 7) * 3.0, 0, 1)                         # junta de goma alrededor de la visera
-    Vseal = np.maximum(Vseal, V)
-
-    # ---------------- librea: blanco perla, casquete azul, franja naranja
-    swoosh = smooth_open([(110, 640), (200, 520), (310, 390), (450, 285), (590, 232), (730, 212), (870, 238), (930, 275)], 16)
-    above = np.vstack([swoosh, [(930, 60), (60, 60), (60, 640)]])
-    blue = mask_poly(above) * M
-    orange = mask_line(swoosh + np.array([14, 22]), 30) * M
-    thin = mask_line(swoosh + np.array([30, 50]), 10) * M
-    white_gap = mask_line(swoosh + np.array([14, 22]), 52) * M
-    base = np.zeros((W, W, 3), np.float32)
-    base[:] = col(0xF1F4F9)
-    base = mix(base, col(0x143FC8), blue[..., None])
-    base = mix(base, col(0xFFFFFF), (white_gap * (1 - blue))[..., None])
-    base = mix(base, col(0xFF6A0D), orange[..., None])
-    base = mix(base, col(0x143FC8), thin[..., None])
-    # franja negra inferior (cubrenucas)
-    trim = np.clip(M - shift(M, 0, -30), 0, 1)
-    base = mix(base, col(0x101216), np.clip(trim * 1.2, 0, 1)[..., None])
-    # rayo naranja con borde oscuro sobre la zona blanca
-    bolt = [(300, 470), (385, 470), (345, 560), (420, 560), (265, 720), (300, 600), (235, 600)]
-    bolt = [(x * 0.82 + 85, y * 0.82 + 95) for x, y in bolt]
-    Bm = mask_poly(bolt) * M
-    Bo = np.clip(blur(Bm, 5) * 2.4, 0, 1) * M
-    base = mix(base, col(0x14161C), Bo[..., None])
-    base = mix(base, col(0xFFB020), Bm[..., None])
-
-    # ---------------- relieve: altura por desenfoques de la silueta
-    h = 0.50 * blur(M, 26) + 0.30 * blur(M, 70) + 0.20 * blur(M, 150)
-    h = h / h.max()
-    gy, gx = np.gradient(h * 330.0)
-    n = np.stack([-gx, -gy, np.ones_like(gx)], -1)
-    n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    L = np.array([-0.52, -0.62, 0.58], np.float32); L /= np.linalg.norm(L)
-    Hv = L + np.array([0, 0, 1], np.float32); Hv /= np.linalg.norm(Hv)
-    ndl = np.clip((n * L).sum(-1), 0, 1)
-    ndh = np.clip((n * Hv).sum(-1), 0, 1)
-    spec = (ndh ** 70) * 0.95 + (ndh ** 14) * 0.22
-    fres = (1 - n[..., 2]) ** 2.2
-    env = np.clip((yy / W - 0.15) / 0.7, 0, 1)[..., None]
-    envc = mix(np.array([0.45, 0.70, 1.0], np.float32), np.array([1.0, 0.55, 0.20], np.float32), env)
-    ao = 0.58 + 0.42 * np.clip(h / 0.30, 0, 1) ** 0.8
-    shaded = base * (0.28 + 0.86 * ndl[..., None]) * ao[..., None]
-    shaded += spec[..., None] * np.array([1, 1, 1], np.float32) * (0.55 + 0.45 * (1 - blue[..., None] * 0.5))
-    shaded += (fres[..., None] * 0.55) * envc * 0.55
-    # reflejo suave en la parte superior (luz de estudio)
-    glint = np.clip(blur(mask_line([(300, 230), (430, 175), (560, 155)], 34), 10) * 1.0, 0, 1) * M
-    shaded += glint[..., None] * 0.35
-
-    # ---------------- ventilaciones superiores
-    for i in range(3):
-        vx = 470 + i * 52
-        vm = mask_poly([(vx, 168 + i * -4), (vx + 30, 160 + i * -4), (vx + 44, 214 - i * 4), (vx + 12, 222 - i * 4)]) * M
-        shaded = mix(shaded, np.array([0.05, 0.06, 0.08], np.float32), (vm * 0.9)[..., None])
-        hl = mask_line([(vx + 2, 170 + i * -4), (vx + 32, 162 + i * -4)], 3) * M
-        shaded += hl[..., None] * 0.45
-    # toma de aire en la barbilla
-    cm = mask_poly([(765, 690), (835, 655), (850, 700), (790, 735)]) * M
-    shaded = mix(shaded, np.array([0.04, 0.05, 0.07], np.float32), (cm * 0.9)[..., None])
-    for k in range(3):
-        sl = mask_line([(782 + k * 10, 700 + k * -12), (806 + k * 10, 724 + k * -14)], 3)
-        shaded += sl[..., None] * cm[..., None] * 0.35
-
-    # ---------------- visera ahumada
-    seal = np.clip(Vseal - V, 0, 1)
-    shaded = mix(shaded, np.array([0.03, 0.035, 0.045], np.float32) + 0.05 * ndl[..., None], np.clip(Vseal, 0, 1)[..., None] * 0.95)
-    vh = blur(V, 18)
-    vh = vh / max(vh.max(), 1e-3)
-    vt = np.clip((yy - 300) / 230.0, 0, 1)[..., None]
-    glass = mix(np.array([0.10, 0.17, 0.27], np.float32), np.array([0.015, 0.025, 0.04], np.float32), vt)
-    # reflejo del cielo y del horizonte (franja diagonal)
-    hz = np.clip(0.5 + ((yy - 300) * 0.9 - (xx - 560) * 0.30 - 95) / 55.0, 0, 1)[..., None]
-    sky = np.array([0.30, 0.55, 0.95], np.float32)
-    sun = np.array([1.0, 0.55, 0.15], np.float32)
-    refl = mix(sky * 0.55, sun * 0.40, hz)
-    refl = refl * (0.35 + 0.65 * (1 - vt))
-    glass = glass + refl * 0.55
-    glass = glass * (0.45 + 0.75 * np.clip(vh * 1.6, 0, 1)[..., None])
-    shaded = mix(shaded, glass, (V * 0.98)[..., None])
-    streak = blur(mask_poly([(585, 330), (700, 312), (655, 345), (575, 372)]), 3) * V
-    streak2 = blur(mask_poly([(730, 318), (800, 318), (770, 336), (715, 338)]), 2.5) * V
-    shaded += (streak[..., None] * 0.78 + streak2[..., None] * 0.45) * 1.0
-    edge = np.clip(blur(V, 3) - blur(V, 11), 0, 1)
-    shaded += edge[..., None] * 0.20 * np.array([0.8, 0.9, 1.0], np.float32)
-    # aro cromado del borde inferior de la visera
-    rim = mask_line(catmull(visor)[len(catmull(visor)) // 2:].tolist(), 5) * M
-    shaded += rim[..., None] * 0.10
-
-    rgb = np.clip(shaded, 0, 1)
-    alpha = M
-    out = np.dstack([rgb, alpha])
-    return out, M
-
-
-def save_rgba(a, path):
-    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA').save(path)
-
-
-def rrect_mask(inset, radius):
-    img = Image.new('L', (W * SS, W * SS), 0)
-    i = inset * SS
-    ImageDraw.Draw(img).rounded_rectangle([i, i, W * SS - 1 - i, W * SS - 1 - i], radius=radius * SS, fill=255)
-    return np.asarray(img.resize((W, W), Image.LANCZOS), np.float32) / 255.0
-
-
-def disk_mask(r):
-    img = Image.new('L', (W * SS, W * SS), 0)
-    c = W * SS / 2
-    ImageDraw.Draw(img).ellipse([c - r * SS, c - r * SS, c + r * SS, c + r * SS], fill=255)
-    return np.asarray(img.resize((W, W), Image.LANCZOS), np.float32) / 255.0
-
-
-def carbon():
-    yy, xx = np.mgrid[0:W, 0:W].astype(np.float32)
-    cell = ((xx // 12 + yy // 12) % 2)
-    v = np.where(cell == 0, (xx % 12) / 12.0, (yy % 12) / 12.0)
-    base = 0.050 + 0.080 * v + 0.016 * (0.5 + 0.5 * np.sin((xx + yy) / W * 7.0))
-    img = np.dstack([base * 0.95, base * 1.0, base * 1.12]).astype(np.float32)
-    d = np.sqrt((xx - W * 0.5) ** 2 + (yy - W * 0.52) ** 2) / (W * 0.5)
-    glow = np.clip(1 - d / 0.95, 0, 1) ** 1.8
-    img += glow[..., None] * np.array([0.95, 0.46, 0.10], np.float32) * 0.62
-    img *= (1 - 0.35 * np.clip(d - 0.7, 0, 1))[..., None]
-    return np.clip(img, 0, 1)
-
-
-def gold(shape_mask, strong=1.0):
-    yy, xx = np.mgrid[0:W, 0:W].astype(np.float32)
-    t = (xx * 0.62 + yy * 0.78) / W
-    v = 0.5 + 0.5 * np.cos(2 * math.pi * (t * 1.05 + 0.12))
-    v = v ** 1.2
-    c = mix(col(0x6E4308)[None, None, :], col(0xFFEAA8)[None, None, :], v[..., None])
-    c = mix(c, col(0xD6A02C)[None, None, :], (0.35 * (1 - np.abs(v - 0.5) * 2))[..., None])
-    return c
-
-
-def place(helm, scale, cx, cy):
-    img = Image.fromarray((np.clip(helm, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA')
-    w = int(round(W * scale))
-    sm = img.resize((w, w), Image.LANCZOS)
-    canvas = Image.new('RGBA', (W, W), (0, 0, 0, 0))
-    canvas.paste(sm, (int(cx - w * 0.505), int(cy - w * 0.45)), sm)
-    return np.asarray(canvas, np.float32) / 255.0
-
-
-def over(dst_rgb, src_rgba):
-    a = src_rgba[..., 3:4]
-    return dst_rgb * (1 - a) + src_rgba[..., :3] * a
-
-
-def with_shadow(rgb, placed, dy=34, dx=14, sigma=26, k=0.62):
-    sh = blur(shift(placed[..., 3], dx, dy), sigma) * k
-    return rgb * (1 - sh[..., None])
-
-
-def square_icon(helm):
-    bg = carbon()
-    placed = place(helm, 0.86, W * 0.5, W * 0.53)
-    rgb = with_shadow(bg, placed)
-    rgb = over(rgb, placed)
-    outer = rrect_mask(0, 215)
-    ring = np.clip(outer - rrect_mask(46, 172), 0, 1)
-    g = gold(ring)
-    rgb = mix(rgb, g, ring[..., None])
-    inner_dark = np.clip(rrect_mask(46, 172) - rrect_mask(60, 160), 0, 1)
-    rgb = mix(rgb, col(0x1A1004)[None, None, :], (inner_dark * 0.85)[..., None])
-    hl = np.clip(rrect_mask(60, 160) - rrect_mask(66, 154), 0, 1)
-    rgb = rgb + hl[..., None] * np.array([1.0, 0.8, 0.35], np.float32) * 0.28
-    # bisel exterior: luz arriba-izquierda, sombra abajo-derecha
-    edge = np.clip(outer - rrect_mask(8, 207), 0, 1)
-    yy, xx = np.mgrid[0:W, 0:W].astype(np.float32)
-    lt = ((W - xx - yy) / W)[..., None] * 0.5
-    rgb = rgb + edge[..., None] * lt * 0.6
-    # brillo de cristal arriba
-    gl = np.clip(1 - (yy / (W * 0.40)), 0, 1) * rrect_mask(66, 154)
-    rgb = rgb + (gl ** 2)[..., None] * 0.07
-    return np.dstack([np.clip(rgb, 0, 1), outer])
-
-
-def adaptive(helm):
-    bg = carbon()
-    placed = place(helm, 0.60, W * 0.5, W * 0.525)
-    fg_rgb = np.zeros((W, W, 3), np.float32)
-    ro = 318
-    ring = np.clip(disk_mask(ro) - disk_mask(ro - 36), 0, 1)
-    g = gold(ring)
-    inner = disk_mask(ro - 36)
-    dark_in = np.clip(inner - disk_mask(ro - 48), 0, 1)
-    hl = np.clip(disk_mask(ro - 48) - disk_mask(ro - 54), 0, 1)
-    glow_disk = inner * 0.0
-    fg = np.zeros((W, W, 4), np.float32)
-    # sombra del casco
-    sh = blur(shift(placed[..., 3], 12, 30), 22) * 0.6
-    fg[..., :3] = 0
-    fg[..., 3] = sh * inner
-    # casco
-    a = placed[..., 3:4]
-    fg_rgb = fg[..., :3] * (1 - a) + placed[..., :3] * a
-    fg_a = np.clip(fg[..., 3] * (1 - placed[..., 3]) + placed[..., 3], 0, 1)
-    # aro dorado y bordes
-    fg_rgb = mix(fg_rgb, g, ring[..., None])
-    fg_a = np.maximum(fg_a, ring)
-    fg_rgb = mix(fg_rgb, col(0x1A1004)[None, None, :], (dark_in * 0.9)[..., None])
-    fg_a = np.maximum(fg_a, dark_in * 0.9)
-    fg_rgb = fg_rgb + hl[..., None] * np.array([1.0, 0.8, 0.35], np.float32) * 0.3
-    fg_a = np.maximum(fg_a, hl)
-    return bg, np.dstack([np.clip(fg_rgb, 0, 1), fg_a])
-
-
-def to_img(a, mode):
-    return Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8), mode)
+def build(main):
+    res = os.path.join(main, 'res')
+    art = os.path.join(main, 'assets', 'art')
+    os.makedirs(os.path.join(res, 'drawable-nodpi'), exist_ok=True)
+    os.makedirs(art, exist_ok=True)
+    tmpd = tempfile.mkdtemp(prefix='icon_')
+    bg_p, fg_p, sq_p = [os.path.join(tmpd, n) for n in ('bg.png', 'fg.png', 'sq.png')]
+    render(burst_svg(), bg_p, 1024, 1024)
+    # capa frontal del icono adaptable: el coche dentro de la zona segura (66/108 del lienzo)
+    render(car_svg(scale=0.66, dy=10), fg_p, 1024, 1024)
+    bg = Image.open(bg_p).convert('RGB')
+    fg = Image.open(fg_p).convert('RGBA')
+    bg.resize((648, 648), Image.LANCZOS).save(os.path.join(res, 'drawable-nodpi', 'ic_launcher_bg.png'), optimize=True)
+    fg.resize((648, 648), Image.LANCZOS).save(os.path.join(res, 'drawable-nodpi', 'ic_launcher_fg.png'), optimize=True)
+    # icono clasico (API 24-25): cuadrado redondeado con el coche mas grande
+    render(car_svg(scale=0.98, dy=0), sq_p, 1024, 1024)
+    car_big = Image.open(sq_p).convert('RGBA')
+    sq = bg.convert('RGBA')
+    sq.alpha_composite(car_big)
+    m = rounded_mask(1024)
+    ring = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+    edge = rounded_mask(1024)
+    inner = Image.new('L', (4096, 4096), 0)
+    ImageDraw.Draw(inner).rounded_rectangle([40, 40, 4096 - 41, 4096 - 41], radius=int(4096 * 0.225) - 30, fill=255)
+    inner = inner.resize((1024, 1024), Image.LANCZOS)
+    border = Image.new('RGBA', (1024, 1024), (11, 31, 77, 255))
+    ring = Image.composite(Image.new('RGBA', (1024, 1024), (0, 0, 0, 0)), border, inner)
+    sq.alpha_composite(ring)
+    sq.putalpha(m)
+    sq.save(os.path.join(tmpd, 'square_1024.png'))
+    for folder, px in (('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)):
+        d = os.path.join(res, 'mipmap-' + folder)
+        os.makedirs(d, exist_ok=True)
+        sq.resize((px, px), Image.LANCZOS).save(os.path.join(d, 'ic_launcher.png'), optimize=True)
+    # mascota para el menu
+    render(car_only_svg(640), os.path.join(art, 'logo_car.png'), 640)
+    return tmpd, bg, fg, sq
 
 
 if __name__ == '__main__':
-    outdir = sys.argv[1] if len(sys.argv) > 1 else '.'
-    os.makedirs(outdir, exist_ok=True)
-    helm, M = helmet()
-    save_rgba(helm, os.path.join(outdir, 'helmet.png'))
-    sq = square_icon(helm)
-    bg, fg = adaptive(helm)
-    to_img(sq, 'RGBA').save(os.path.join(outdir, 'square_1024.png'))
-    to_img(bg, 'RGB').save(os.path.join(outdir, 'adaptive_bg_1024.png'))
-    to_img(fg, 'RGBA').save(os.path.join(outdir, 'adaptive_fg_1024.png'))
-    print('ok')
+    here = os.path.dirname(os.path.abspath(__file__))
+    main = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', 'app', 'src', 'main')
+    tmpd, bg, fg, sq = build(os.path.abspath(main))
+    sq.save(os.path.join(tmpd, 'preview_square.png'))
+    print(tmpd)
